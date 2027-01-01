@@ -3461,7 +3461,7 @@ Trellis strict document renderer (docs and sharing wave
 
 - Loads: lazy, loaded by `js/notes/docs-ai-ui.js`, `js/notes/docs-publish.js Lazy.group("publish")`, `js/notes/wiki-extras.js`, `js/notes/zettel-more-ui.js`, `js/spaces/share-ui.js`
 - Defines: `TrellisDocRender`
-- Tests: docs-publish.smoke.js, features.smoke.js, globals.smoke.js, html-tag.smoke.js, industry-gaps.test.js
+- Tests: doc-render-marks.test.js, docs-publish.smoke.js, features.smoke.js, globals.smoke.js, html-tag.smoke.js, industry-gaps.test.js
 
 <a id="f-lib-docmodel-js"></a>
 ### lib/docmodel.js

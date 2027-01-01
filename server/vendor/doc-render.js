@@ -18,31 +18,90 @@ const board = (u, alt) => { const s = safeSvg(u); return s ? `<div class="board"
 const safeImg = (u, max) => { u = String(u || "").trim(); return /^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]+$/i.test(u) && u.length <= (max || MAX_IMG) * 1.37 + 64 ? u : ""; };
 const slug = t => String(t || "").toLowerCase().split(/<[^>]*>/).join("").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").replace(/[^a-z0-9-]/g, "").slice(0, 60) || "h";
 
+function ahead(s, re) { let at = -1; return ( from) => { if (at < from) { re.lastIndex = from; const m = re.exec(s); at = m ? m.index : s.length; } return at; }; }
+function between(s, open, close, fn, min = 0) {
+  let out = "", done = 0, m; const gone = new Set();
+  while ((m = open.exec(s))) {
+    const re = close(m), from = m.index + m[0].length;
+    re.lastIndex = from + min; const e = gone.has(re.source) ? null : re.exec(s);
+    if (!e) { gone.add(re.source); open.lastIndex = m.index + 1; continue; }
+    out += s.slice(done, m.index) + fn(s.slice(from, e.index), m); done = open.lastIndex = e.index + e[0].length;
+  }
+  return out + s.slice(done);
+}
+function codeSpans(s, fn) {
+  const runs = [...s.matchAll(/`+/g)].map(m => ({ at: m.index, n: m[0].length })); if (runs.length < 2) return s;
+  const ends = new Map();
+  for (let i = runs.length - 1; i > 0; i--) if (s[runs[i].at - 1] !== "\n") { const l = ends.get(runs[i].n); if (l) l.push(i); else ends.set(runs[i].n, [i]); }
+  let out = "", done = 0;
+  for (let i = 0; i < runs.length; i++) {
+    const from = runs[i].at + runs[i].n; if (s[from] === "\n") continue;
+    for (let n = runs[i].n; n > 0; n--) {
+      const l = ends.get(n); while (l && l.length && l[l.length - 1] <= i) l.pop();
+      if (!l || !l.length) continue;
+      const end = l[l.length - 1]; out += s.slice(done, from - n) + fn(s.slice(from, runs[end].at)); done = runs[end].at + n; i = end; break;
+    }
+  }
+  return out + s.slice(done);
+}
+function tokens(s, fn) {
+  const stop = ahead(s, /[\]\n]/g), bar = ahead(s, /\|/g); let out = "", done = 0;
+  for (let i = s.indexOf("[["); i >= 0;) {
+    const from = i + 2, end = stop(from);
+    if (!s.startsWith("]]", end)) { i = s.indexOf("[[", Math.max(end, i + 1)); continue; }
+    const p = bar(from), r = fn(s.slice(from, end), p < end ? p - from : -1);
+    if (r === null) { i = s.indexOf("[[", i + 1); continue; }
+    out += s.slice(done, i) + r; done = end + 2; i = s.indexOf("[[", done);
+  }
+  return out + s.slice(done);
+}
+function dropLinks(s) {
+  const stop = ahead(s, /\]/g), close = ahead(s, /\)/g); let out = "", done = 0;
+  for (let i = s.indexOf("["); i >= 0;) {
+    const end = stop(i + 1), to = s[end + 1] === "(" ? close(end + 2) : s.length;
+    if (to >= s.length) { i = s.indexOf("[", Math.max(end, i + 1)); continue; }
+    out += s.slice(done, i > done && s[i - 1] === "!" ? i - 1 : i); done = to + 1; i = s.indexOf("[", done);
+  }
+  return out + s.slice(done);
+}
+function links(s, open, fn) {
+  const stop = ahead(s, /[\]\n]/g), gap = ahead(s, /[)\s]/g), title = /\s+"[^"\n]*"\)/y; let out = "", done = 0, tried = -1, to = 0;
+  for (let i = s.indexOf(open); i >= 0;) {
+    const from = i + open.length, end = stop(from), at = end + 2, e = s.startsWith("](", end) ? gap(at) : at;
+    if (e !== tried) { tried = e; title.lastIndex = e; to = s[e] === ")" ? e + 1 : title.test(s) ? title.lastIndex : 0; }
+    if (e === at || !to) { i = s.indexOf(open, Math.max(end, i + 1)); continue; }
+    out += s.slice(done, i) + fn(s.slice(from, end), s.slice(at, e)); done = to; i = s.indexOf(open, done);
+  }
+  return out + s.slice(done);
+}
+
 function inline(src, o) {
   let s = String(src || "");
   const keep = ([]); const K = ( h) => { keep.push(h); return "\u0001" + (keep.length - 1) + "\u0002"; };
-  s = s.split(/<!--[\s\S]*?-->/).join("").replace(/\u0001|\u0002/g, "");
-  s = s.replace(/(`+)([^`\n]|[^`\n][\s\S]*?[^`\n])\1(?!`)/g, (m, f, c) => K(`<code>${esc(c.replace(/^ (.*) $/, "$1"))}</code>`));
+  s = between(s, /<!--/g, () => /-->/g, () => "").replace(/\u0001|\u0002/g, "");
+  s = codeSpans(s, c => K(`<code>${esc(c.replace(/^ (.*) $/, "$1"))}</code>`));
   s = s.replace(/\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?![\w$])/g, (m, t) => K(`<code class="math">${esc(t)}</code>`));
-  s = s.replace(/\[\[page:[A-Za-z0-9_-]+(?:#[^|\]\n]*)?\|([^\]\n]*)\]\]/g, (m, l) => K(`<span class="mention">${esc(l)}</span>`)).replace(/\[\[page:[A-Za-z0-9_-][^\]\n]*\]\]/g, "").replace(/\[\[(?:view|prop):[^\]\n]*\]\]/g, "");
-  s = s.replace(/\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]/g, (m, t, l) => K(`<span class="mention">${esc(l || t)}</span>`));
+  const mention = ( c, pipe) => K(`<span class="mention">${esc(c.slice(pipe + 1))}</span>`);
+  s = tokens(s, (c, pipe) => { const m = pipe < 0 ? null : /^page:[A-Za-z0-9_-]+/.exec(c); return m && (pipe === m[0].length || c[m[0].length] === "#") ? mention(c, pipe) : null; });
+  s = tokens(s, c => (/^page:[A-Za-z0-9_-]/.test(c) ? "" : null)); s = tokens(s, c => (/^(?:view|prop):/.test(c) ? "" : null));
+  s = tokens(s, (c, pipe) => (c && pipe !== 0 && pipe !== c.length - 1 ? mention(c, pipe) : null));
   s = s.replace(/@(?:date|remind)\((\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}))?\)/g, (m, d, t) => K(`<span class="date">${esc(d + (t ? " " + t : ""))}</span>`));
-  s = s.replace(/!\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"[^"\n]*")?\)/g, (m, alt, u) => { const cap = alt.split("|")[0]; const src = imgSrc(u, o); return K(src ? `<img src="${esc(src)}" alt="${esc(cap)}">` : `<span class="img-missing">${esc(cap || "image")}</span>`); });
-  s = s.replace(/\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"[^"\n]*")?\)/g, (m, t, u) => { const h = safeHref(u); return K(h ? `<a href="${esc(h)}" rel="nofollow noopener noreferrer ugc" target="_blank">${inlineText(t || h, o)}</a>` : esc(t)); });
+  s = links(s, "![", (alt, u) => { const cap = alt.split("|")[0]; const src = imgSrc(u, o); return K(src ? `<img src="${esc(src)}" alt="${esc(cap)}">` : `<span class="img-missing">${esc(cap || "image")}</span>`); });
+  s = links(s, "[", (t, u) => { const h = safeHref(u); return K(h ? `<a href="${esc(h)}" rel="nofollow noopener noreferrer ugc" target="_blank">${inlineText(t || h, o)}</a>` : esc(t)); });
   s = s.replace(/(^|[\s(])(https?:\/\/[^\s<>()"'`]+[^\s<>()"'`.,;:!?])/g, (m, p, u) => p + K(`<a href="${esc(u)}" rel="nofollow noopener noreferrer ugc" target="_blank">${esc(u)}</a>`));
   let h = esc(s);
-  h = h.replace(/&lt;(u|sub|sup|kbd)&gt;([\s\S]*?)&lt;\/\1&gt;/g, "<$1>$2</$1>")
-    .replace(/&lt;span class=&quot;afe-c-[a-z]+&quot;&gt;([\s\S]*?)&lt;\/span&gt;/g, "$1")
-    .replace(/&lt;mark class=&quot;afe-bg-[a-z]+&quot;&gt;([\s\S]*?)&lt;\/mark&gt;/g, "<mark>$1</mark>")
+  h = between(h, /&lt;(u|sub|sup|kbd)&gt;/g, m => new RegExp(`&lt;/${m[1]}&gt;`, "g"), (t, m) => `<${m[1]}>${t}</${m[1]}>`);
+  h = between(h, /&lt;span class=&quot;afe-c-[a-z]+&quot;&gt;/g, () => /&lt;\/span&gt;/g, t => t);
+  h = between(h, /&lt;mark class=&quot;afe-bg-[a-z]+&quot;&gt;/g, () => /&lt;\/mark&gt;/g, t => `<mark>${t}</mark>`)
     .replace(/@status\([a-z]+\|([^()|\n]{1,60})\)/g, "<mark>$1</mark>")
     .replace(/&lt;br\s*\/?&gt;/g, "<br>");
-  h = h.replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, "<strong>$1</strong>").replace(/__(?=\S)([\s\S]*?\S)__/g, "<strong>$1</strong>")
-    .replace(/(^|[^\w*])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?!\w)/g, "$1<em>$2</em>").replace(/(^|[^\w])_(?=[^\s_])([^_\n]*?[^\s_])_(?!\w)/g, "$1<em>$2</em>")
-    .replace(/~~(?=\S)([\s\S]*?\S)~~/g, "<del>$1</del>").replace(/==(?=[^\s=])([^=\n]*?[^\s=])==/g, "<mark>$1</mark>");
+  h = between(h, /\*\*(?=\S)/g, () => /(?<=\S)\*\*/g, t => `<strong>${t}</strong>`, 1); h = between(h, /__(?=\S)/g, () => /(?<=\S)__/g, t => `<strong>${t}</strong>`, 1);
+  h = h.replace(/(^|[^\w*])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?!\w)/g, "$1<em>$2</em>").replace(/(^|[^\w])_(?=[^\s_])([^_\n]*?[^\s_])_(?!\w)/g, "$1<em>$2</em>");
+  h = between(h, /~~(?=\S)/g, () => /(?<=\S)~~/g, t => `<del>${t}</del>`, 1).replace(/==(?=[^\s=])([^=\n]*?[^\s=])==/g, "<mark>$1</mark>");
   h = h.replace(/\n/g, "<br>");
   return h.replace(/\u0001(\d+)\u0002/g, (m, i) => keep[+i]);
 }
-const inlineText = (t, o) => inline(String(t).replace(/!?\[[^\]]*\]\([^)]*\)/g, ""), o);
+const inlineText = (t, o) => inline(dropLinks(String(t)), o);
 function imgSrc(u, o) {
   if (o && o.images && Object.prototype.hasOwnProperty.call(o.images, u)) return safeImg(o.images[u], o.maxImageBytes);
   return safeImg(u, o && o.maxImageBytes);

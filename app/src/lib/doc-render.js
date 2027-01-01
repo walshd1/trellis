@@ -19,7 +19,7 @@
  *   esc(s), safeHref(u), safeImg(u, max), slug(text)
  * Loaded on first use (the Lazy group "publish" of js/notes/docs-publish.js, and lzSrc before building a published copy, the AI
  * slide deck or a slip-box note's HTML export), not at start-up; vendored to the server (server/vendor/doc-render.js).
- * Tests: server/test/publish.test.js, app/test/docs-publish.smoke.js. */
+ * Tests: server/test/publish.test.js, app/test/doc-render-marks.test.js, app/test/docs-publish.smoke.js. */
 /** @param {any} s */
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => (/** @type {Record<string, string>} */ ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]));
 const MAX_IMG = 2 * 1024 * 1024;
@@ -44,38 +44,112 @@ const safeImg = (u, max) => { u = String(u || "").trim(); return /^data:image\/(
 /** A heading's anchor id: lower-case letters, digits and dashes, at most 60 characters ("h" when nothing is left). @param {any} t */
 const slug = t => String(t || "").toLowerCase().split(/<[^>]*>/).join("").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").replace(/[^a-z0-9-]/g, "").slice(0, 60) || "h";
 
+/* ---------- pairs of marks, found in one pass ----------
+   Published pages are other people's text. A pattern such as /\[([^\]]*)\]/ reads on to the end of the line from every "["
+   that has no "]", so 50,000 of them took seconds. These read each part of the text once and find the same pairs
+   (app/test/doc-render-marks.test.js). */
+/** at(from) → where re (global) matches next at or after from, or the text's end; from must not go back. @param {string} s @param {RegExp} re */
+function ahead(s, re) { let at = -1; return (/** @type {number} */ from) => { if (at < from) { re.lastIndex = from; const m = re.exec(s); at = m ? m.index : s.length; } return at; }; }
+/** s with every open … close pair replaced by fn(the text between, the opening match). close(opening match) → the pattern of
+    its end; min: the fewest characters between. An end that is missing once is not looked for again.
+    @param {string} s @param {RegExp} open @param {(m: RegExpExecArray) => RegExp} close @param {(t: string, m: RegExpExecArray) => string} fn @param {number} [min] */
+function between(s, open, close, fn, min = 0) {
+  let out = "", done = 0, m; const gone = new Set();
+  while ((m = open.exec(s))) {
+    const re = close(m), from = m.index + m[0].length;
+    re.lastIndex = from + min; const e = gone.has(re.source) ? null : re.exec(s);
+    if (!e) { gone.add(re.source); open.lastIndex = m.index + 1; continue; }
+    out += s.slice(done, m.index) + fn(s.slice(from, e.index), m); done = open.lastIndex = e.index + e[0].length;
+  }
+  return out + s.slice(done);
+}
+/** s with its code spans replaced by fn(their text): a run of backticks up to the next run of the same length, neither next
+    to a line break on the inside; a longer opening run may close with a shorter one. @param {string} s @param {(c: string) => string} fn */
+function codeSpans(s, fn) {
+  const runs = [...s.matchAll(/`+/g)].map(m => ({ at: m.index, n: m[0].length })); if (runs.length < 2) return s;
+  const /** @type {Map<number, number[]>} */ ends = new Map(); // length → the runs that can close one, the last first
+  for (let i = runs.length - 1; i > 0; i--) if (s[runs[i].at - 1] !== "\n") { const l = ends.get(runs[i].n); if (l) l.push(i); else ends.set(runs[i].n, [i]); }
+  let out = "", done = 0;
+  for (let i = 0; i < runs.length; i++) {
+    const from = runs[i].at + runs[i].n; if (s[from] === "\n") continue;
+    for (let n = runs[i].n; n > 0; n--) {
+      const l = ends.get(n); while (l && l.length && l[l.length - 1] <= i) l.pop();
+      if (!l || !l.length) continue;
+      const end = l[l.length - 1]; out += s.slice(done, from - n) + fn(s.slice(from, runs[end].at)); done = runs[end].at + n; i = end; break;
+    }
+  }
+  return out + s.slice(done);
+}
+/** s with its [[…]] tokens (on one line, no "]" inside) replaced by fn(their text, where its first "|" is or -1); null leaves
+    one as it is. @param {string} s @param {(c: string, pipe: number) => string | null} fn */
+function tokens(s, fn) {
+  const stop = ahead(s, /[\]\n]/g), bar = ahead(s, /\|/g); let out = "", done = 0;
+  for (let i = s.indexOf("[["); i >= 0;) {
+    const from = i + 2, end = stop(from);
+    if (!s.startsWith("]]", end)) { i = s.indexOf("[[", Math.max(end, i + 1)); continue; } // no start before end can do better
+    const p = bar(from), r = fn(s.slice(from, end), p < end ? p - from : -1);
+    if (r === null) { i = s.indexOf("[[", i + 1); continue; }
+    out += s.slice(done, i) + r; done = end + 2; i = s.indexOf("[[", done);
+  }
+  return out + s.slice(done);
+}
+/** s without its links and images (over line breaks too). @param {string} s */
+function dropLinks(s) {
+  const stop = ahead(s, /\]/g), close = ahead(s, /\)/g); let out = "", done = 0;
+  for (let i = s.indexOf("["); i >= 0;) {
+    const end = stop(i + 1), to = s[end + 1] === "(" ? close(end + 2) : s.length;
+    if (to >= s.length) { i = s.indexOf("[", Math.max(end, i + 1)); continue; }
+    out += s.slice(done, i > done && s[i - 1] === "!" ? i - 1 : i); done = to + 1; i = s.indexOf("[", done);
+  }
+  return out + s.slice(done);
+}
+/** s with its links, open + text](address "title"), replaced by fn(text, address). @param {string} s @param {string} open "[" or "!["
+    @param {(t: string, u: string) => string} fn */
+function links(s, open, fn) {
+  const stop = ahead(s, /[\]\n]/g), gap = ahead(s, /[)\s]/g), title = /\s+"[^"\n]*"\)/y; let out = "", done = 0, tried = -1, to = 0;
+  for (let i = s.indexOf(open); i >= 0;) {
+    const from = i + open.length, end = stop(from), at = end + 2, e = s.startsWith("](", end) ? gap(at) : at;
+    if (e !== tried) { tried = e; title.lastIndex = e; to = s[e] === ")" ? e + 1 : title.test(s) ? title.lastIndex : 0; } // 0: no link ends here
+    if (e === at || !to) { i = s.indexOf(open, Math.max(end, i + 1)); continue; }
+    out += s.slice(done, i) + fn(s.slice(from, end), s.slice(at, e)); done = to; i = s.indexOf(open, done);
+  }
+  return out + s.slice(done);
+}
+
 /* ---------- inline ---------- */
 /** @param {any} src @param {any} [o] */
 function inline(src, o) {
   let s = String(src || "");
   const keep = /** @type {string[]} */ ([]); const K = (/** @type {string} */ h) => { keep.push(h); return "\u0001" + (keep.length - 1) + "\u0002"; };
-  s = s.split(/<!--[\s\S]*?-->/).join("").replace(/\u0001|\u0002/g, "");
+  s = between(s, /<!--/g, () => /-->/g, () => "").replace(/\u0001|\u0002/g, "");
   // code spans first (their content is never formatted)
-  s = s.replace(/(`+)([^`\n]|[^`\n][\s\S]*?[^`\n])\1(?!`)/g, (m, f, c) => K(`<code>${esc(c.replace(/^ (.*) $/, "$1"))}</code>`));
+  s = codeSpans(s, c => K(`<code>${esc(c.replace(/^ (.*) $/, "$1"))}</code>`));
   s = s.replace(/\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?![\w$])/g, (m, t) => K(`<code class="math">${esc(t)}</code>`));
   // Trellis tokens: page mentions keep their own label (never another record's data), linked views and the outline drop out
-  s = s.replace(/\[\[page:[A-Za-z0-9_-]+(?:#[^|\]\n]*)?\|([^\]\n]*)\]\]/g, (m, l) => K(`<span class="mention">${esc(l)}</span>`)).replace(/\[\[page:[A-Za-z0-9_-][^\]\n]*\]\]/g, "").replace(/\[\[(?:view|prop):[^\]\n]*\]\]/g, "");
-  s = s.replace(/\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]/g, (m, t, l) => K(`<span class="mention">${esc(l || t)}</span>`));
+  const mention = (/** @type {string} */ c, /** @type {number} */ pipe) => K(`<span class="mention">${esc(c.slice(pipe + 1))}</span>`);
+  s = tokens(s, (c, pipe) => { const m = pipe < 0 ? null : /^page:[A-Za-z0-9_-]+/.exec(c); return m && (pipe === m[0].length || c[m[0].length] === "#") ? mention(c, pipe) : null; });
+  s = tokens(s, c => (/^page:[A-Za-z0-9_-]/.test(c) ? "" : null)); s = tokens(s, c => (/^(?:view|prop):/.test(c) ? "" : null));
+  s = tokens(s, (c, pipe) => (c && pipe !== 0 && pipe !== c.length - 1 ? mention(c, pipe) : null));
   s = s.replace(/@(?:date|remind)\((\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}))?\)/g, (m, d, t) => K(`<span class="date">${esc(d + (t ? " " + t : ""))}</span>`));
   // images, then links (with a title: file / card / embed links show as links)
-  s = s.replace(/!\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"[^"\n]*")?\)/g, (m, alt, u) => { const cap = alt.split("|")[0]; const src = imgSrc(u, o); return K(src ? `<img src="${esc(src)}" alt="${esc(cap)}">` : `<span class="img-missing">${esc(cap || "image")}</span>`); });
-  s = s.replace(/\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"[^"\n]*")?\)/g, (m, t, u) => { const h = safeHref(u); return K(h ? `<a href="${esc(h)}" rel="nofollow noopener noreferrer ugc" target="_blank">${inlineText(t || h, o)}</a>` : esc(t)); });
+  s = links(s, "![", (alt, u) => { const cap = alt.split("|")[0]; const src = imgSrc(u, o); return K(src ? `<img src="${esc(src)}" alt="${esc(cap)}">` : `<span class="img-missing">${esc(cap || "image")}</span>`); });
+  s = links(s, "[", (t, u) => { const h = safeHref(u); return K(h ? `<a href="${esc(h)}" rel="nofollow noopener noreferrer ugc" target="_blank">${inlineText(t || h, o)}</a>` : esc(t)); });
   s = s.replace(/(^|[\s(])(https?:\/\/[^\s<>()"'`]+[^\s<>()"'`.,;:!?])/g, (m, p, u) => p + K(`<a href="${esc(u)}" rel="nofollow noopener noreferrer ugc" target="_blank">${esc(u)}</a>`));
   let h = esc(s);
   // the editor's own inline HTML, re-created from its escaped form by fixed patterns
-  h = h.replace(/&lt;(u|sub|sup|kbd)&gt;([\s\S]*?)&lt;\/\1&gt;/g, "<$1>$2</$1>")
-    .replace(/&lt;span class=&quot;afe-c-[a-z]+&quot;&gt;([\s\S]*?)&lt;\/span&gt;/g, "$1")
-    .replace(/&lt;mark class=&quot;afe-bg-[a-z]+&quot;&gt;([\s\S]*?)&lt;\/mark&gt;/g, "<mark>$1</mark>")
+  h = between(h, /&lt;(u|sub|sup|kbd)&gt;/g, m => new RegExp(`&lt;/${m[1]}&gt;`, "g"), (t, m) => `<${m[1]}>${t}</${m[1]}>`);
+  h = between(h, /&lt;span class=&quot;afe-c-[a-z]+&quot;&gt;/g, () => /&lt;\/span&gt;/g, t => t);
+  h = between(h, /&lt;mark class=&quot;afe-bg-[a-z]+&quot;&gt;/g, () => /&lt;\/mark&gt;/g, t => `<mark>${t}</mark>`)
     .replace(/@status\([a-z]+\|([^()|\n]{1,60})\)/g, "<mark>$1</mark>") // a status chip (app/js/notes/page-marks.js): its text, already escaped, highlighted
     .replace(/&lt;br\s*\/?&gt;/g, "<br>");
-  h = h.replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, "<strong>$1</strong>").replace(/__(?=\S)([\s\S]*?\S)__/g, "<strong>$1</strong>")
-    .replace(/(^|[^\w*])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?!\w)/g, "$1<em>$2</em>").replace(/(^|[^\w])_(?=[^\s_])([^_\n]*?[^\s_])_(?!\w)/g, "$1<em>$2</em>")
-    .replace(/~~(?=\S)([\s\S]*?\S)~~/g, "<del>$1</del>").replace(/==(?=[^\s=])([^=\n]*?[^\s=])==/g, "<mark>$1</mark>");
+  h = between(h, /\*\*(?=\S)/g, () => /(?<=\S)\*\*/g, t => `<strong>${t}</strong>`, 1); h = between(h, /__(?=\S)/g, () => /(?<=\S)__/g, t => `<strong>${t}</strong>`, 1);
+  h = h.replace(/(^|[^\w*])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?!\w)/g, "$1<em>$2</em>").replace(/(^|[^\w])_(?=[^\s_])([^_\n]*?[^\s_])_(?!\w)/g, "$1<em>$2</em>");
+  h = between(h, /~~(?=\S)/g, () => /(?<=\S)~~/g, t => `<del>${t}</del>`, 1).replace(/==(?=[^\s=])([^=\n]*?[^\s=])==/g, "<mark>$1</mark>");
   h = h.replace(/\n/g, "<br>");
   return h.replace(/\u0001(\d+)\u0002/g, (m, i) => keep[+i]);
 }
 /** @param {any} t @param {any} [o] */
-const inlineText = (t, o) => inline(String(t).replace(/!?\[[^\]]*\]\([^)]*\)/g, ""), o);
+const inlineText = (t, o) => inline(dropLinks(String(t)), o);
 /** The source of an image in a published page: the page's own image for that reference (o.images), else the data URL itself, through safeImg. @param {any} u @param {any} [o] */
 function imgSrc(u, o) {
   if (o && o.images && Object.prototype.hasOwnProperty.call(o.images, u)) return safeImg(o.images[u], o.maxImageBytes);

@@ -6,6 +6,16 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 
 ## [Unreleased]
 
+### Fixed
+- **Published pages:** text made of unclosed marks (`[`, `[[`, `<u>`, a backtick and others) took seconds for 50,000 characters, for the
+  server and the reader. The renderer now reads each part once; what it finds is the same.
+- **Note editor:** a long run of spaces inside a line froze saving for seconds; "turn into" failed on text a browser had left without
+  a paragraph.
+- **Encrypted shared spaces:** a member made read-only while a change was waiting to be sent could no longer sync.
+- **Status page:** an edit that is refused no longer changes the title, and `constructor` is no impact.
+- **Workspace settings:** a calendar setting that is not an object is answered 400, not 500.
+- **Task rows:** a task with links but no list of attachments (or the reverse) no longer stops its list from drawing.
+
 ### Changed
 - **Long functions split.** The 80 functions with more than 50 ways through them (server routers, cluster, merge and sync,
   CalDAV and MCP, parsers, the editor, the task list and drawer) are now tables of routes and short named steps of at most 20
