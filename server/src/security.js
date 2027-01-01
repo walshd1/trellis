@@ -199,8 +199,6 @@ const requestContext = new AsyncLocalStorage(); // {ip, ua, guard?} of the reque
     member was removed or lost the role the request needs. Store.update calls it under the namespace lock, so a request that
     passed the role gate before a removal and waits for the lock (an in-flight delta) is refused, not applied. */
 async function requestGuard(ns) { const c = requestContext.getStore(); if (c && typeof c.guard === "function") await c.guard(ns); }
-/** The hash-chained audit writer (src/audit-log.js; required lazily: it needs this module's requestContext). */
-function createAudit(config, logger, opts) { return require("./audit-log").createAudit(config, logger, opts); }
 /** The address kept in device lists and the audit log: IPv4 to its /24, IPv6 to its /48 (no geolocation, no full address). */
 function coarseIp(ip) {
   const s = String(ip || "").replace(/^::ffff:/, "");
@@ -226,4 +224,4 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(x, y) && String(a).length === String(b).length;
 }
 
-module.exports = { UNSAFE_KEYS, isUnsafeKey, safeJsonParse, stripProtoKeys, applyBaseHeaders, overTls, forwardedProto, secureRequest, requestHost, foreignOrigin, hostCookie, setCookie, loopbackRequest, pinnedOrigin, webAppCsp, newNonce, injectNonce, createLimiter, forwardedIp, ipKey, coarseIp, createAudit, auditSecrets, requestContext, requestGuard, safeEqual, API_CSP, HSTS, HSTS_PRELOAD };
+module.exports = { UNSAFE_KEYS, isUnsafeKey, safeJsonParse, stripProtoKeys, applyBaseHeaders, overTls, forwardedProto, secureRequest, requestHost, foreignOrigin, hostCookie, setCookie, loopbackRequest, pinnedOrigin, webAppCsp, newNonce, injectNonce, createLimiter, forwardedIp, ipKey, coarseIp, auditSecrets, requestContext, requestGuard, safeEqual, API_CSP, HSTS, HSTS_PRELOAD };

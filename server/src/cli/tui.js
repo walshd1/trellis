@@ -216,8 +216,8 @@ function promptKey(ui, k) {
 const MODES = { help: ({ st }) => { st.mode = null; }, reports: reportsKey, confirm: confirmKey };
 
 /* ---------- the running UI ---------- */
-function runTui({ backend, ctx, input, output, env = process.env, signals = true }) {
-  const cli = require("../cli");
+/** cli: the command-line client (src/cli.js) that starts this, whose commands and tables it uses. */
+function runTui({ cli, backend, ctx, input, output, env = process.env, signals = true }) {
   if (!output.isTTY || !input.isTTY || typeof input.setRawMode !== "function") { ctx.err("trellis tui needs a terminal (stdin and stdout); use the reports (trellis next, list …) when piping"); return Promise.resolve(2); }
   if (env.TERM === "dumb") { ctx.err("trellis tui needs a terminal that understands cursor movement (TERM=dumb); use the reports instead"); return Promise.resolve(2); }
   const paint = ctx.paint;

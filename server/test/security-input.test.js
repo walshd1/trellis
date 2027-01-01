@@ -145,7 +145,7 @@ test("SEC-I05 audit trail: token and secret-address creation and revocation are 
 });
 
 test("SEC-I06 audit log: rotated past TRELLIS_SYNC_AUDIT_MAX_BYTES, keeping TRELLIS_SYNC_AUDIT_KEEP older files", () => {
-  const { createAudit } = require("../src/security");
+  const { createAudit } = require("../src/audit-log");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-audit-"));
   try {
     const cfg = loadConfig({ TRELLIS_SYNC_TOKENS: TOKEN_A, TRELLIS_SYNC_DATA_DIR: dir, TRELLIS_SYNC_AUDIT_MAX_BYTES: "600", TRELLIS_SYNC_AUDIT_KEEP: "2" });

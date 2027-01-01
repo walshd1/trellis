@@ -172,7 +172,7 @@ async function main(argv, io = {}) {
     if (cmd === "_commands") { out(COMP.commands(ALL_CMDS, ALIASES, rc).join("\n")); return 0; }
     if (cmd === "devices" || cmd === "setup-key") return await devicesCmd(ctx, cmd, args);
     ctx.backend = backendFor(ctx);
-    if (cmd === "tui") return await require("./cli/tui").runTui({ backend: ctx.backend, ctx, input: io.stdin, output: io.stdout, env: io.env, signals: io.stdin === process.stdin });
+    if (cmd === "tui") return await require("./cli/tui").runTui({ cli: module.exports, backend: ctx.backend, ctx, input: io.stdin, output: io.stdout, env: io.env, signals: io.stdin === process.stdin });
     return await runCommand(ctx, cmd, filter, args);
   } catch (e) {
     if (e instanceof CliError) { err("trellis: " + term.clean(e.message)); return e.exitCode || 1; }
