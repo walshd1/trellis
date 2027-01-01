@@ -123,6 +123,7 @@ test("QBW-03 Outlook calendar two-way with delta queries", async () => {
   const a = await mk("Submit report", "2026-12-10"), b = await mk("Call supplier", "2026-12-11T14:00", { estimate: 45 }), c = await mk("Book room", "2026-12-12");
   await mk("No date", null);
   assert.equal((await h.api("PATCH", "/v1/workspace", { body: { microsoft: { calendar: { on: true, tz: "Not/AZone" } } } })).status, 400);
+  for (const calendar of ["on", 1, true]) assert.equal((await h.api("PATCH", "/v1/workspace", { body: { microsoft: { calendar } } })).status, 400, "not an object: " + JSON.stringify(calendar));
   assert.equal((await h.api("PATCH", "/v1/workspace", { body: { microsoft: { calendar: { on: true, tz: "Europe/London" } } } })).status, 200);
   let s = await h.api("POST", "/v1/workspace/microsoft/calendar/sync");
   assert.equal(s.status, 200, s.text);

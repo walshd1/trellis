@@ -365,6 +365,7 @@ function createWorkspace({ store, service, config, clock = () => new Date(), log
   function checkPatch(body) {
     const urls = {};
     if (isRecord(body.notify)) for (const k of ["teams", "gchat"]) { const n = body.notify[k]; if (isRecord(n) && "url" in n && n.url) urls[k] = checkChatUrl(k, n.url, config.hookAllowHosts || []); }
+    if (body.microsoft && body.microsoft.calendar && !isRecord(body.microsoft.calendar)) throw new HttpError(400, "microsoft.calendar must be an object");
     if (body.microsoft && body.microsoft.calendar && "tz" in body.microsoft.calendar && body.microsoft.calendar.tz) { try { new Intl.DateTimeFormat("en", { timeZone: String(body.microsoft.calendar.tz) }); } catch { throw new HttpError(400, "calendar.tz must be a time zone name like Europe/London"); } }
     return urls;
   }

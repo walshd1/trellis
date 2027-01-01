@@ -332,11 +332,13 @@ function createStatus({ config, dataDir, clock = () => new Date(), audit = () =>
     if (!kind) throw HttpError.coded(400, "bad_kind", "kind is incident or maintenance");
     return kind;
   }
+  /** One of the names of IMPACT itself, not one every object inherits ("constructor"). */
+  const isImpact = v => typeof v === "string" && Object.hasOwn(IMPACT, v);
   /** An incident's impact (minor when none was sent); maintenance has none. */
   function impactOf(b, kind) {
     if (kind !== "incident") return undefined;
     const impact = b.impact === undefined ? "minor" : b.impact;
-    if (!IMPACT[impact]) throw HttpError.coded(400, "bad_impact", "impact is minor, major or critical");
+    if (!isImpact(impact)) throw HttpError.coded(400, "bad_impact", "impact is minor, major or critical");
     return impact;
   }
   const statusesOf = kind => (kind === "incident" ? INC_STATUS : MNT_STATUS);
@@ -373,15 +375,21 @@ function createStatus({ config, dataDir, clock = () => new Date(), audit = () =>
     audit("status.incident-create", { target: "incident:" + e.id, kind: e.kind, status: e.status, impact: e.impact || null, components: Object.keys(e.components) });
     c.send(c.res, 201, adminView(e), NO_STORE);
   }
+  /** The fields an edit b changes on the entry e, every one checked before any is used: a refused edit changes nothing. */
+  function editsOf(e, b) {
+    const ch = {};
+    if (b.title !== undefined) { ch.title = clean(b.title, TITLE_MAX); if (!ch.title) throw HttpError.coded(400, "bad_title", "a title is needed"); }
+    if (b.impact !== undefined) { if (e.kind !== "incident" || !isImpact(b.impact)) throw HttpError.coded(400, "bad_impact", "impact is minor, major or critical (incidents only)"); ch.impact = b.impact; }
+    if (b.components !== undefined) ch.components = cleanComponents(b.components, ch.impact || e.impact, known);
+    for (const k of ["startsAt", "endsAt"]) if (b[k] !== undefined) ch[k] = timeOf(b[k], k);
+    const { startsAt, endsAt } = { ...e, ...ch };
+    if (startsAt && endsAt && endsAt <= startsAt) throw HttpError.coded(400, "bad_time", "endsAt must be after startsAt");
+    return ch;
+  }
   /** PATCH incidents/:id: only the fields that were sent. */
   async function editEntry(c) {
     const e = find(c.params.id); const b = await readObject(c);
-    if (b.title !== undefined) { const ti = clean(b.title, TITLE_MAX); if (!ti) throw HttpError.coded(400, "bad_title", "a title is needed"); e.title = ti; }
-    if (b.impact !== undefined) { if (e.kind !== "incident" || !IMPACT[b.impact]) throw HttpError.coded(400, "bad_impact", "impact is minor, major or critical (incidents only)"); e.impact = b.impact; }
-    if (b.components !== undefined) e.components = cleanComponents(b.components, e.impact, known);
-    if (b.startsAt !== undefined) e.startsAt = timeOf(b.startsAt, "startsAt");
-    if (b.endsAt !== undefined) e.endsAt = timeOf(b.endsAt, "endsAt");
-    if (e.startsAt && e.endsAt && e.endsAt <= e.startsAt) throw HttpError.coded(400, "bad_time", "endsAt must be after startsAt");
+    Object.assign(e, editsOf(e, b));
     e.updatedAt = c.t; persist();
     audit("status.incident-edit", { target: "incident:" + e.id, fields: Object.keys(b).filter(k => ["title", "impact", "components", "startsAt", "endsAt"].includes(k)) });
     c.send(c.res, 200, adminView(e), NO_STORE);
