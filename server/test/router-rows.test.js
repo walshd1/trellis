@@ -10,6 +10,7 @@
    RRW-06  every file that makes a route table is read by one of these tests */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs"), path = require("node:path");
 const I = require("../src/inbound");
 const { buildRoutes } = require("../src/inbound-routes");
 const A = require("../src/space-authz");
@@ -113,5 +114,9 @@ test("RRW-05 every row has a handler of its own", () => {
 
 test("RRW-06 every file that makes a route table has a test of its rows", () => {
   const files = RD.srcFiles(["route-table.js"]).filter(f => /\bcreateRouteTable\(/.test(RD.read(f)));
-  assert.deepEqual(files.sort(), ["account-orgs.js", "account-routes.js", "admin/routes.js", "connect.js", "devices.js", "push-hooks.js", "space-e2e.js", "spaces.js"]);
+  const here = ["account-orgs.js", "connect.js", "devices.js", "push-hooks.js", "space-e2e.js", "spaces.js"];
+  /** Tables made inside their module, tested through its requests. */
+  const own = { "account-routes.js": "account-routes.test.js", "admin/routes.js": "admin-routes.test.js", "cluster/control-api.js": "cluster-api-routes.test.js", "edge-status.js": "status-page.test.js" };
+  assert.deepEqual(files.sort(), [...here, ...Object.keys(own)].sort());
+  for (const t of Object.values(own)) assert.ok(fs.existsSync(path.join(__dirname, t)), t);
 });

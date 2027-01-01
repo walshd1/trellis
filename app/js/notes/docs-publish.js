@@ -270,7 +270,7 @@ const DocsPublish = (() => {
      The Share dialog, the standalone HTML export and Settings → Published to the web load on first use. The More menu entries,
      the project header's Share button and the Settings section keep their places here and hide while the group is off;
      publishing itself, the auto-update above and the form answers stay, so items already published keep updating. */
-  Lazy.group("publish", { files: ["lib/doc-render.js", "js/notes/docs-publish-ui.js", "js/notes/docs-publish-tree.js"], key: "featPublish", kb: 30, area: "notes", tools: ["affine", "plane"],
+  Lazy.group("publish", { files: ["lib/doc-render.js", "js/notes/docs-publish-ui.js", "js/notes/docs-publish-tree.js"], key: "featPublish", kb: 36, area: "notes", tools: ["affine", "plane"],
     label: () => LX("lzf.pub", "Publishing"), help: () => LX("lzf.pubH", "Share pages, views and forms on the web, or save them as standalone web pages. Items already published keep updating while this is off.") });
   /** Open the Share dialog for a reference (loads the dialog first; js/notes/docs-publish-ui.js replaces this). @param {string} ref */
   const open = ref => Lazy.use("publish", () => W.open(ref));
