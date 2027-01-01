@@ -168,50 +168,79 @@
     } else groups.push({ sec: null, id: "", items: main });
     return { groups, refs, hiddenDone };
   }
+  /** What a direction (asc, desc) of sort key k is called. */
+  function sortDirLabel(k, d) {
+    const [asc, desc] = k === "title" ? ["A–Z", "Z–A"] : ["createdAt", "updatedAt"].includes(k) ? ["Oldest", "Newest"] : ["priority", "percent", "votes"].includes(k) ? ["Lowest", "Highest"] : ["Earliest", "Latest"];
+    return d === "asc" ? asc : desc;
+  }
+  /** The choices of the Sort button; s: the view's sort. */
+  const sortMenuHTML = (s, manual) => String(html`${SORTS.map(([k, l]) => k === "manual" ? html`<button class="pj-mi ${manual ? "on" : ""}" data-act="pj-sort" data-v="manual:asc">${l}</button>`
+      : html`<div class="pj-sortrow"><span>${l}</span>${["asc", "desc"].map(d => html`<button class="chip btnchip ${s.by === k && s.dir === d ? "on" : ""}" data-act="pj-sort" data-v="${k}:${d}">${sortDirLabel(k, d)}</button>`)}</div>`)}`);
+  /** The bar above a list: a project's flow, the sort and, with sections (secs), the columns switch (cols: on). */
+  function listViewBarHTML(R, view, { secs, cols }) {
+    const isP = R.kind === "project", p = R.o, u = ui(), s = listSort(view), manual = s.by === "manual";
+    const sortLabel = I7s((SORTS.find(x => x[0] === s.by) || SORTS[0])[1]) + (manual ? "" : s.dir === "desc" ? " ↓" : " ↑");
+    return html`<div class="filters pj-toolbar">${isP ? html`<label class="lbl">${I7("flowLbl", "Flow")} <select class="ctl sm" data-act-change="pj-flow" ${R.ro ? "disabled" : ""} aria-label="${I7("flowMode", "Flow mode")}">${FLOWS_().map(([k, l]) => html`<option value="${k}" ${(p.flow || "parallel") === k ? "selected" : ""}>${l}</option>`)}</select></label>` : ""}
+      <span class="pj-popwrap"><button class="btn sm" data-act="pj-pop" data-v="sort" aria-expanded="${u.pop === "sort"}">${icH("list")}${I7("sortPre", "Sort:")} ${sortLabel}</button>${raw(popHTML("sort", sortMenuHTML(s, manual)))}</span>${secs ? html`<button class="btn sm ${cols ? "on" : ""}" data-act="pj-cols" aria-pressed="${!!cols}">${icH("grid")}${LX("w13b.cols", "Columns")}</button>` : ""}</div>`;
+  }
+  const secTitle = sec => sec.title || sec.name || "";
+  /* C, what the parts of one list share: {R, p (the project), canDrag, rowOpts(t), plain: the list has no sections}; g: a group of
+     listGroups, {sec: its section or null, id, items}. */
+  /** The button that adds a task to a group. */
+  const secAddHTML = g => html`<button class="icon-btn sm pj-secadd" data-act="pj-sec-add" data-v="${g.id}" aria-label="${PT("projects.addToSection", "Add a task to {section}", { section: g.sec ? secTitle(g.sec) : PT("projects.noSection", "No section") })}" title="${PT("projects.addTask", "Add task")}">${icH("plus")}</button>`;
+  /** The up and down buttons of a section; p has more than one. */
+  function secMovesHTML(p, g) {
+    const si = p.sections.indexOf(g.sec), sn = p.sections.length, secName = secTitle(g.sec);
+    return html`<button class="icon-btn sm pj-secmove" data-act="pj-sec-move" data-v="${g.sec.id}" data-d="-1" ${si === 0 ? "disabled" : ""} aria-label="${PT("projects.secUp", "Move section {name} up", { name: secName })}" title="${PT("projects.moveUp", "Move up")}">↑</button><button class="icon-btn sm pj-secmove" data-act="pj-sec-move" data-v="${g.sec.id}" data-d="1" ${si === sn - 1 ? "disabled" : ""} aria-label="${PT("projects.secDown", "Move section {name} down", { name: secName })}" title="${PT("projects.moveDown", "Move down")}">↓</button>`;
+  }
+  /** Rename and delete of a section, or the question before it is deleted. */
+  const secEditHTML = (p, g) => ui().confirm === "secdel:" + g.sec.id
+    ? html`<button class="btn danger sm" data-act="pj-sec-del" data-v="${g.sec.id}">${I7("delSecBtn", "Delete section")}</button><button class="btn sm" data-act="pj-back">${I7("keep", "Keep")}</button>`
+    : html`${typeof secNoteBtnHTML === "function" ? raw(secNoteBtnHTML(p, g.sec)) : ""}<button class="icon-btn sm" data-act="pj-sec-rename" data-v="${g.sec.id}" aria-label="${I7("renameSec", "Rename section")}" title="Rename">${icH("edit")}</button><button class="icon-btn sm" data-act="pj-sec-del-ask" data-v="${g.sec.id}" aria-label="${I7("delSecA", "Delete section")}" title="${I7("delSecT", "Delete section (tasks move to No section)")}">${icH("trash")}</button>`;
+  /** The buttons at the end of a group's heading: No section only has Add task. */
+  const secToolsHTML = ({ p }, g) => html`<span class="pj-sectools">${secAddHTML(g)}${g.sec ? [p.sections.length > 1 ? secMovesHTML(p, g) : "", secEditHTML(p, g)] : ""}</span>`;
+  /** A group's heading: grip, twisty, name (or the field that renames it; secLbl is markup), count, flow and buttons. */
+  function secHeadHTML(C, g, key, collapsed, secLbl) {
+    const { R, p } = C, canEdit = g.sec && !R.ro;
+    const order = canEdit && p.sections.length > 1 ? html`<span class="pj-secgrip" draggable="true" data-sec-drag="${g.sec.id}" title="${PT("projects.secDrag", "Drag to reorder sections")}" aria-hidden="true">⋮⋮</span>` : "";
+    const flowTag = g.sec && p.flow === "per-section" ? html`<button class="chip btnchip pj-secflow" data-act="pj-sec-flow" data-v="${g.sec.id}" ${R.ro ? "disabled" : ""} title="${I7("secFlowMode", "Section flow mode")}">${g.sec.flow === "sequential" ? I7("sequential", "Sequential") : "Parallel"}</button>` : "";
+    const renaming = g.sec && ui().rename === "sec:" + g.sec.id;
+    return String(html`<div class="group-h pj-sec-h" ${g.sec ? html`data-sec-head="${g.sec.id}"` : ""}>${order}<button class="twisty ${collapsed ? "" : "open"}" data-act="pj-twist" data-v="${key}" aria-label="Collapse section">${icH("arrowr")}</button>${renaming ? html`<form data-form="pj-sec-name" data-v="${g.sec.id}" class="pj-inline"><input class="ctl sm" name="name" value="${g.sec.title || g.sec.name || ""}" aria-label="Section name"></form>` : html`<span>${raw(secLbl)}</span>`}<span class="n">${g.items.length}</span>${flowTag}${R.ro ? "" : secToolsHTML(C, g)}</div>`);
+  }
+  /** One group of the list: its heading (not in a list without sections), notes, add-task field and rows. */
+  function listGroupHTML(C, g) {
+    const { R, p, canDrag, rowOpts, plain } = C;
+    const key = g.sec ? "sec-" + g.sec.id : "sec-none-" + p.id;
+    const collapsed = S.ui.expanded[key] === false;
+    const secLbl = g.sec ? esc(g.sec.title || g.sec.name || PT("plan.untitledSection", "Untitled section")) : esc(PT("projects.noSection", "No section")); // markup: listOpen takes it as the list's label
+    const head = plain ? "" : secHeadHTML(C, g, key, collapsed, secLbl);
+    const adding = !R.ro && R.kind === "project" && ui().secAdd === (g.id || "__none") ? html`<form class="pj-secaddform" data-form="pj-sec-add" data-v="${g.id}"><input class="ctl sm" name="t" placeholder="${PT("projects.secAddPh", "Add a task to this section, then press Enter")}" aria-label="${PT("projects.addTask", "Add task")}" autocomplete="off"></form>` : "";
+    return html`<div class="group pj-sec">${raw(head)}${g.sec && g.sec.notes && typeof secNotesHTML === "function" ? raw(secNotesHTML(g.sec)) : ""}${adding}${collapsed ? "" : html`${raw(listOpen(g.items.length > 0 && head && secLbl, "pj-sec-list", ` data-sec="${esc(g.id)}"`))}${raw(nestedRowsHTML(g.items, rowOpts))}${!g.items.length && !plain ? html`<p class="muted pj-drop-empty">${canDrag ? I7("dropHere", "Drop tasks here") : I7("noTasks", "No tasks")}</p>` : ""}</div>`}</div>`;
+  }
+  /** The references at the end of a list. */
+  function listRefsHTML(view, refs, noProject) {
+    const key = "refs-" + view.id, collapsed = S.ui.expanded[key] === false, rn = esc(PT("w11s.refs", "References")); // markup: listHTML takes it as the list's label
+    return html`<div class="group pj-refs"><div class="group-h"><button class="twisty ${collapsed ? "" : "open"}" data-act="pj-twist" data-v="${key}" aria-label="Collapse references">${icH("arrowr")}</button>${icH("ref")} ${raw(rn)}<span class="n">${refs.length}</span></div>${collapsed ? "" : raw(listHTML(refs, { noProject }, rn))}</div>`;
+  }
+  /** What an empty list says. */
+  function emptyListHTML(R) {
+    if (R.kind !== "project") return emptyHTML("filter", "No matching tasks", "Nothing matches this filter right now.");
+    return R.ro ? emptyHTML("list", "Nothing here", "This project has no open tasks.") : emptyHTML("list", "No tasks yet", "Add the first next action above.");
+  }
   /** The list view: sections with headings, rows (draggable in manual order, sequence-held tasks dimmed), add-task inputs, references and the "show completed" toggle. */
   function listViewHTML(R, view, tasks) {
-    const isP = R.kind === "project", p = R.o, u = ui();
-    const s = listSort(view), manual = s.by === "manual";
-    const canDrag = isP && manual && !R.ro;
+    const isP = R.kind === "project", p = R.o;
+    const canDrag = isP && listSort(view).by === "manual" && !R.ro;
     const later = isP ? Engine.laterInSequence(p, all()) : new Set();
     const { groups, refs, hiddenDone } = listGroups(R, view, tasks);
     const secs = isP && (p.sections || []).length, cols = secs && lpGet("pjColumns", {})[p.id];
     const rowOpts = t => ({ later: later.has(t.id), noProject: isP, drag: canDrag && !isDoneStatus(t) });
-    const sortLabel = I7s((SORTS.find(x => x[0] === s.by) || SORTS[0])[1]) + (manual ? "" : s.dir === "desc" ? " ↓" : " ↑");
-    const sortMenu = String(html`${SORTS.map(([k, l]) => k === "manual" ? html`<button class="pj-mi ${manual ? "on" : ""}" data-act="pj-sort" data-v="manual:asc">${l}</button>`
-      : html`<div class="pj-sortrow"><span>${l}</span>${["asc", "desc"].map(d => html`<button class="chip btnchip ${s.by === k && s.dir === d ? "on" : ""}" data-act="pj-sort" data-v="${k}:${d}">${d === "asc" ? (k === "title" ? "A–Z" : k === "createdAt" || k === "updatedAt" ? "Oldest" : k === "priority" || k === "percent" || k === "votes" ? "Lowest" : "Earliest") : (k === "title" ? "Z–A" : k === "createdAt" || k === "updatedAt" ? "Newest" : k === "priority" || k === "percent" || k === "votes" ? "Highest" : "Latest")}</button>`)}</div>`)}`);
-    const h = [html`<div class="filters pj-toolbar">${isP ? html`<label class="lbl">${I7("flowLbl", "Flow")} <select class="ctl sm" data-act-change="pj-flow" ${R.ro ? "disabled" : ""} aria-label="${I7("flowMode", "Flow mode")}">${FLOWS_().map(([k, l]) => html`<option value="${k}" ${(p.flow || "parallel") === k ? "selected" : ""}>${l}</option>`)}</select></label>` : ""}
-      <span class="pj-popwrap"><button class="btn sm" data-act="pj-pop" data-v="sort" aria-expanded="${u.pop === "sort"}">${icH("list")}${I7("sortPre", "Sort:")} ${sortLabel}</button>${raw(popHTML("sort", sortMenu))}</span>${secs ? html`<button class="btn sm ${cols ? "on" : ""}" data-act="pj-cols" aria-pressed="${!!cols}">${icH("grid")}${LX("w13b.cols", "Columns")}</button>` : ""}</div>`];
+    const h = [listViewBarHTML(R, view, { secs, cols })];
     if (cols) h.push(raw(w13h("colsHTML", R, view, { groups, rowOpts, reorder: listReorder, secReorder: sectionsReorder }))); // project-tools.js
-    else { h.push(html`<div class="pj-list">`);
-    groups.forEach(g => {
-      const key = g.sec ? "sec-" + g.sec.id : "sec-none-" + p.id;
-      const collapsed = S.ui.expanded[key] === false;
-      const onlyLoose = isP ? !(p.sections || []).length : true;
-      const secLbl = g.sec ? esc(g.sec.title || g.sec.name || PT("plan.untitledSection", "Untitled section")) : esc(PT("projects.noSection", "No section")); // markup: listOpen takes it as the list's label
-      let head = "";
-      if (!onlyLoose) {
-        const renaming = g.sec && u.rename === "sec:" + g.sec.id;
-        const si = g.sec ? (p.sections || []).indexOf(g.sec) : -1, sn = (p.sections || []).length;
-        const secName = g.sec ? (g.sec.title || g.sec.name || "") : "";
-        const order = g.sec && !R.ro && sn > 1 ? html`<span class="pj-secgrip" draggable="true" data-sec-drag="${g.sec.id}" title="${PT("projects.secDrag", "Drag to reorder sections")}" aria-hidden="true">⋮⋮</span>` : "";
-        const moves = g.sec && !R.ro && sn > 1 ? html`<button class="icon-btn sm pj-secmove" data-act="pj-sec-move" data-v="${g.sec.id}" data-d="-1" ${si === 0 ? "disabled" : ""} aria-label="${PT("projects.secUp", "Move section {name} up", { name: secName })}" title="${PT("projects.moveUp", "Move up")}">↑</button><button class="icon-btn sm pj-secmove" data-act="pj-sec-move" data-v="${g.sec.id}" data-d="1" ${si === sn - 1 ? "disabled" : ""} aria-label="${PT("projects.secDown", "Move section {name} down", { name: secName })}" title="${PT("projects.moveDown", "Move down")}">↓</button>` : "";
-        const flowTag = g.sec && p.flow === "per-section" ? html`<button class="chip btnchip pj-secflow" data-act="pj-sec-flow" data-v="${g.sec.id}" ${R.ro ? "disabled" : ""} title="${I7("secFlowMode", "Section flow mode")}">${g.sec.flow === "sequential" ? I7("sequential", "Sequential") : "Parallel"}</button>` : "";
-        const addBtn = !R.ro ? html`<button class="icon-btn sm pj-secadd" data-act="pj-sec-add" data-v="${g.id}" aria-label="${PT("projects.addToSection", "Add a task to {section}", { section: g.sec ? (g.sec.title || g.sec.name || "") : PT("projects.noSection", "No section") })}" title="${PT("projects.addTask", "Add task")}">${icH("plus")}</button>` : "";
-        const tools = g.sec && !R.ro ? html`<span class="pj-sectools">${addBtn}${moves}${u.confirm === "secdel:" + g.sec.id ? html`<button class="btn danger sm" data-act="pj-sec-del" data-v="${g.sec.id}">${I7("delSecBtn", "Delete section")}</button><button class="btn sm" data-act="pj-back">${I7("keep", "Keep")}</button>` : html`${typeof secNoteBtnHTML === "function" ? raw(secNoteBtnHTML(p, g.sec)) : ""}<button class="icon-btn sm" data-act="pj-sec-rename" data-v="${g.sec.id}" aria-label="${I7("renameSec", "Rename section")}" title="Rename">${icH("edit")}</button><button class="icon-btn sm" data-act="pj-sec-del-ask" data-v="${g.sec.id}" aria-label="${I7("delSecA", "Delete section")}" title="${I7("delSecT", "Delete section (tasks move to No section)")}">${icH("trash")}</button>`}</span>` : "";
-        head = String(html`<div class="group-h pj-sec-h" ${g.sec ? html`data-sec-head="${g.sec.id}"` : ""}>${order}<button class="twisty ${collapsed ? "" : "open"}" data-act="pj-twist" data-v="${key}" aria-label="Collapse section">${icH("arrowr")}</button>${renaming ? html`<form data-form="pj-sec-name" data-v="${g.sec.id}" class="pj-inline"><input class="ctl sm" name="name" value="${g.sec.title || g.sec.name || ""}" aria-label="Section name"></form>` : html`<span>${raw(secLbl)}</span>`}<span class="n">${g.items.length}</span>${flowTag}${tools || (addBtn ? html`<span class="pj-sectools">${addBtn}</span>` : "")}</div>`);
-      }
-      const adding = !R.ro && isP && u.secAdd === (g.id || "__none") ? html`<form class="pj-secaddform" data-form="pj-sec-add" data-v="${g.id}"><input class="ctl sm" name="t" placeholder="${PT("projects.secAddPh", "Add a task to this section, then press Enter")}" aria-label="${PT("projects.addTask", "Add task")}" autocomplete="off"></form>` : "";
-      h.push(html`<div class="group pj-sec">${raw(head)}${g.sec && g.sec.notes && typeof secNotesHTML === "function" ? raw(secNotesHTML(g.sec)) : ""}${adding}${collapsed ? "" : html`${raw(listOpen(g.items.length > 0 && head && secLbl, "pj-sec-list", ` data-sec="${esc(g.id)}"`))}${raw(nestedRowsHTML(g.items, rowOpts))}${!g.items.length && !onlyLoose ? html`<p class="muted pj-drop-empty">${canDrag ? I7("dropHere", "Drop tasks here") : I7("noTasks", "No tasks")}</p>` : ""}</div>`}</div>`);
-    });
-    h.push(html`</div>`); }
-    const totalShown = groups.reduce((n, g) => n + g.items.length, 0);
-    if (!totalShown && !refs.length && !cols) h.push(raw(isP ? emptyHTML("list", R.ro ? "Nothing here" : "No tasks yet", R.ro ? "This project has no open tasks." : "Add the first next action above.") : emptyHTML("filter", "No matching tasks", "Nothing matches this filter right now.")));
+    else h.push(html`<div class="pj-list">${groups.map(g => listGroupHTML({ R, p, canDrag, rowOpts, plain: !secs }, g))}</div>`);
+    if (!cols && !refs.length && !groups.some(g => g.items.length)) h.push(raw(emptyListHTML(R)));
     if (isP && !R.ro) h.push(html`<form class="inline-add" data-form="pj-add-sec"><input class="ctl" name="name" placeholder="${I7("addSecPh", "+ Add section")}" aria-label="${I7("addSec", "Add section")}"></form>`);
-    if (refs.length) {
-      const key = "refs-" + view.id, collapsed = S.ui.expanded[key] === false, rn = esc(PT("w11s.refs", "References")); // markup: listHTML takes it as the list's label
-      h.push(html`<div class="group pj-refs"><div class="group-h"><button class="twisty ${collapsed ? "" : "open"}" data-act="pj-twist" data-v="${key}" aria-label="Collapse references">${icH("arrowr")}</button>${icH("ref")} ${raw(rn)}<span class="n">${refs.length}</span></div>${collapsed ? "" : raw(listHTML(refs, { noProject: isP }, rn))}</div>`);
-    }
+    if (refs.length) h.push(listRefsHTML(view, refs, isP));
     h.push(raw(doneToggle("pv-" + view.id, hiddenDone, { noProject: isP })));
     return String(html`${h}`);
   }

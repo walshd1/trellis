@@ -74,6 +74,196 @@ const GTasks = (() => {
     };
   }
 
+  /* ---------------- one sync run of one list ----------------
+   * C, the state of that run: {adapter, apply, now, two (two-way, else import only), r (the counts), fail(op, taskId, error),
+   * listId, l (the list's settings), full (everything was listed, not only the changes), rById (the listed Google tasks by
+   * id), links (listLinks), pending (ids of tasks changed here and not written: import only)}. */
+
+  /** The links between Trellis tasks and one Google list (t.gxTasks): reading, writing and placing them. */
+  function listLinks(apply, listId, now) {
+    const inList = t => t && t.gxTasks && t.gxTasks.list === listId && t.gxTasks.id;
+    const linkedNow = () => apply.tasks().filter(inList);
+    const byRemote = new Map(linkedNow().map(t => [t.gxTasks.id, t.id])); // Google id → task id
+    /** The ids of a task's ancestors, nearest first (a loop of parents ends it). */
+    function* ancestors(id) { const seen = new Set([id]); let p = apply.parent(id); while (p && !seen.has(p)) { seen.add(p); yield p; p = apply.parent(p); } }
+    /** How deep a task is nested (20 at most): parents sort first. */
+    const depth = t => { const walk = ancestors(t.id); let d = 0; while (d < 20 && !walk.next().done) d++; return d; };
+    /** The Google id of the task's parent in this list: its top linked ancestor (Google nests one level), or "". */
+    const prid = t => { let out = ""; for (const p of ancestors(t.id)) { const x = apply.get(p); if (inList(x) && !x.deletedAt) out = x.gxTasks.id; } return out; };
+    const mapOf = (t, x) => ({ id: x.id, list: listId, sig: lsig(t, prid(t)), rsig: rsig(x), upd: msOf(x.updated), etag: x.etag || "", pos: x.position || "", parent: x.parent || "", ord: t.order ?? null, at: now });
+    const link = (id, x) => { const t = apply.get(id); if (t) apply.setMap(id, mapOf(t, x)); byRemote.set(x.id, id); };
+    const unlink = (id, remoteId) => { apply.setMap(id, null); byRemote.delete(remoteId); };
+    /** Insert options for task t under Google parent np: after its nearest linked sibling above it in Trellis order. */
+    const placeOf = (t, np) => {
+      const key = x => [x.order ?? 1e9, x.createdAt || 0];
+      const before = linkedNow().filter(x => !x.deletedAt && x.id !== t.id && (x.gxTasks.parent || "") === np && (key(x)[0] < key(t)[0] || (key(x)[0] === key(t)[0] && key(x)[1] <= key(t)[1])));
+      before.sort((a, b) => key(a)[0] - key(b)[0] || key(a)[1] - key(b)[1]);
+      return Object.assign(np ? { parent: np } : {}, before.length ? { previous: before[before.length - 1].gxTasks.id } : {});
+    };
+    return { linkedNow, byRemote, depth, prid, link, unlink, placeOf, parentsFirst: list => list.sort((a, b) => depth(a) - depth(b)) };
+  }
+
+  /** Create Trellis task t in Google, at its place, and link the two. */
+  async function insertRemote({ adapter, listId, links, r }, t) {
+    const y = await adapter.insert(listId, bodyOf(t), links.placeOf(t, links.prid(t)));
+    links.link(t.id, y); r.created++;
+  }
+  /** The mapped fields of Google's version x that differ from task t, as the task's new values. */
+  function pullPatch(t, x) {
+    const patch = {}, title = x.title || "", notes = x.notes || "", due = dueIn(x.due, t.due || null);
+    if (title !== clip(t.title, TITLE_MAX) && title.trim()) patch.title = x.title;
+    if (notes !== clip(t.notes, NOTES_MAX)) patch.notes = notes;
+    if (due !== (t.due || null)) patch.due = due;
+    return patch;
+  }
+  /** Bring Google's version x into task t: mapped fields only, then done / reopened, then the parent. */
+  function pullInto({ apply, links }, t, x) {
+    const patch = pullPatch(t, x);
+    if (Object.keys(patch).length) apply.patch(t.id, patch);
+    const done = x.status === "completed";
+    if (done && !isDone(apply.get(t.id))) apply.complete(t.id);
+    else if (!done && apply.get(t.id).status === "done") apply.reopen(t.id);
+    if ((x.parent || "") !== links.prid(apply.get(t.id))) apply.setParent(t.id, x.parent && links.byRemote.has(x.parent) ? links.byRemote.get(x.parent) : null);
+  }
+  /** Write task t over its Google version x (null: not in this listing), then move it when its parent changed. */
+  async function pushTask({ adapter, listId, links, r }, t, x) {
+    const m = t.gxTasks;
+    let y = await adapter.patch(listId, m.id, bodyOf(t));
+    const np = links.prid(t); const was = x ? (x.parent || "") : (m.parent || "");
+    if (np !== was) { y = await adapter.move(listId, m.id, np ? { parent: np } : {}) || y; r.moved++; }
+    links.link(t.id, y || x || { id: m.id }); r.updatedRemote++;
+  }
+  /** Store the position Google gives a task that only moved there (extra: more of the link to store with it). */
+  function keepPosition({ apply }, t, x, extra) {
+    if (x && x.position && x.position !== t.gxTasks.pos) apply.setMap(t.id, Object.assign({}, t.gxTasks, { pos: x.position }, extra));
+  }
+  /** A linked task in Trellis' Trash: delete it in Google too. Import-only: the link stays, so it is not imported again. */
+  async function removeTrashed({ adapter, listId, links, r, two }, t, x) {
+    const m = t.gxTasks;
+    if (!two) return;
+    if (!(x && x.deleted)) {
+      // Google deletes a task's subtasks with it: live linked subtasks move to the top level first
+      for (const c of links.linkedNow()) if (!c.deletedAt && c.gxTasks.parent === m.id) { const y = await adapter.move(listId, c.gxTasks.id, {}); if (y && y.id) links.link(c.id, y); r.moved++; }
+      await adapter.remove(listId, m.id); r.deletedRemote++;
+    }
+    links.unlink(t.id, m.id);
+  }
+  /** A linked task deleted in Google: put back when it was changed here after the delete, else moved to the Trash. */
+  async function takeRemoteDelete(C, t, x, changedHere) {
+    const { apply, links, r } = C;
+    if (C.two && changedHere && (t.updatedAt || 0) > msOf(x.updated) && !x.gone) {
+      r.conflicts++; apply.log(t.id, "Google Tasks", "deleted in Google Tasks", "kept (changed later in Trellis)");
+      return insertRemote(C, t);
+    }
+    links.unlink(t.id, t.gxTasks.id); apply.trash(t.id); r.deletedLocal++;
+  }
+  /** Who wins when both sides changed: the newer change ("google" | "trellis"); import-only: always Google. */
+  const winnerOf = (two, t, x) => (!two || msOf(x.updated) >= (t.updatedAt || 0) ? "google" : "trellis");
+  /** A live linked task of which at least one side changed: pull, push, or keep the edit waiting (import only). */
+  async function reconcile(C, t, x, changedHere, changedThere) {
+    const { apply, links, r } = C, win = changedHere && changedThere ? winnerOf(C.two, t, x) : null;
+    if (win) r.conflicts++;
+    if (changedThere && (!changedHere || win === "google")) {
+      if (win) apply.log(t.id, "Google Tasks", "Trellis version (lost the conflict): " + showL(t), "Google Tasks version kept");
+      pullInto(C, t, x); links.link(t.id, x); r.updatedLocal++;
+    } else if (C.two) {
+      if (win) apply.log(t.id, "Google Tasks", "Google Tasks version (lost the conflict): " + showR(x), "Trellis version kept");
+      await pushTask(C, t, x);
+    } else { C.pending.add(t.id); keepPosition(C, t, x); }
+  }
+  /** One linked task against its Google task (x null: not among the changes; a full listing without it means deleted). */
+  async function syncLinked(C, t) {
+    const m = t.gxTasks, x = C.rById.get(m.id) || (C.full ? { id: m.id, deleted: true, gone: true } : null);
+    const changedHere = lsig(t, C.links.prid(t)) !== m.sig;
+    const changedThere = !!x && (!!x.deleted || rsig(x) !== m.rsig);
+    if (t.deletedAt) return removeTrashed(C, t, x);
+    if (x && x.deleted) return takeRemoteDelete(C, t, x, changedHere);
+    if (changedHere || changedThere) return reconcile(C, t, x, changedHere, changedThere);
+    keepPosition(C, t, x, x && { upd: msOf(x.updated) }); // moved in Google only
+  }
+
+  /** Step 1. Linked tasks, parents first: deletes both ways, pulls, pushes and conflicts. */
+  async function syncLinkedTasks(C) {
+    for (const { id } of C.links.parentsFirst(C.links.linkedNow())) {
+      const t = C.apply.get(id);
+      try { await syncLinked(C, t); } catch (e) { C.fail("task", t.id, e); }
+    }
+  }
+  /** Step 2. New in Google → new Trellis tasks in the target (open ones; parents first). */
+  function importFresh({ apply, links, l, r, fail }, items) {
+    const fresh = items.filter(x => !x.deleted && !x.hidden && x.status !== "completed" && !links.byRemote.has(x.id) && ((x.title || "").trim() || (x.notes || "").trim()));
+    fresh.sort((a, b) => (a.parent ? 1 : 0) - (b.parent ? 1 : 0) || String(a.position || "").localeCompare(String(b.position || "")));
+    for (const x of fresh) {
+      try {
+        const f = { title: (x.title || "").trim() || "Untitled", notes: x.notes || "", due: dueIn(x.due, null), projectId: l.target || null, status: l.target ? "next" : "inbox" };
+        const t = apply.create(f);
+        if (x.parent && links.byRemote.has(x.parent)) apply.setParent(t.id, links.byRemote.get(x.parent));
+        links.link(t.id, x); r.imported++;
+      } catch (e) { fail("import", null, e); }
+    }
+  }
+  /** Step 3. New in Trellis → new Google tasks (two-way): open tasks of the target project, or Inbox tasks for an Inbox list. */
+  async function exportNew(C) {
+    const { apply } = C, target = C.l.target || null;
+    const inTarget = t => (target ? t.projectId === target : !t.projectId && t.status === "inbox");
+    const mine = apply.tasks().filter(t => t && !t.deletedAt && !t.gxTasks && !isDone(t) && !t.cancelled && String(t.title || "").trim() && inTarget(t));
+    for (const { id } of C.links.parentsFirst(mine)) {
+      try { await insertRemote(C, apply.get(id)); } catch (e) { C.fail("create", id, e); }
+    }
+  }
+  /** Move Google's siblings, one by one, from the order rem into the order loc. */
+  async function moveRemote({ adapter, apply, listId, r }, parent, loc, rem) {
+    const cur = rem.slice();
+    for (let i = 0; i < loc.length; i++) {
+      if (cur[i] === loc[i]) continue;
+      const y = await adapter.move(listId, loc[i].gxTasks.id, Object.assign(parent ? { parent } : {}, i ? { previous: loc[i - 1].gxTasks.id } : {}));
+      cur.splice(cur.indexOf(loc[i]), 1); cur.splice(i, 0, loc[i]); r.moved++;
+      if (y && y.position) apply.setMap(loc[i].id, Object.assign({}, apply.get(loc[i].id).gxTasks, { pos: y.position, upd: msOf(y.updated) }));
+    }
+  }
+  const orderMoved = t => (t.order ?? null) !== (t.gxTasks.ord ?? null); // since its link was stored
+  /** The order of the siblings under one Google parent ("": top level). */
+  async function orderSiblings(C, parent, sib) {
+    const { apply } = C;
+    const loc = sib.slice().sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || (a.createdAt || 0) - (b.createdAt || 0));
+    const rem = sib.slice().sort((a, b) => String(a.gxTasks.pos).localeCompare(String(b.gxTasks.pos)));
+    const same = loc.every((t, i) => t === rem[i]);
+    if (!same && C.two && sib.some(orderMoved)) await moveRemote(C, parent, loc, rem);
+    else if (!same) rem.forEach((t, i) => { if ((t.order ?? null) !== i) apply.setOrder(t.id, i); });
+    sib.forEach(({ id }) => { const t = apply.get(id); if (t && t.gxTasks && orderMoved(t)) apply.setMap(t.id, Object.assign({}, t.gxTasks, { ord: t.order ?? null })); });
+  }
+  /** Step 4. Order of siblings: a reorder in Trellis moves Google's tasks (two-way); otherwise Google's positions set the order. */
+  async function syncOrder(C) {
+    const groups = new Map();
+    C.links.linkedNow().filter(t => !t.deletedAt).forEach(t => { const k = t.gxTasks.parent || ""; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); });
+    for (const [parent, sib] of groups) {
+      if (sib.length < 2) continue;
+      try { await orderSiblings(C, parent, sib); } catch (e) { C.fail("move", null, e); }
+    }
+  }
+  /** Step 5. Settle signatures that moved only because a parent link changed in this run (not edits waiting in import-only mode). */
+  function settleSignatures({ apply, links, pending, rById }) {
+    links.linkedNow().forEach(t => {
+      if (t.deletedAt || pending.has(t.id)) return;
+      const m = t.gxTasks, s = lsig(t, links.prid(t));
+      if (s !== m.sig && rById.has(m.id) && rsig(rById.get(m.id)) === m.rsig) apply.setMap(t.id, Object.assign({}, m, { sig: s }));
+    });
+  }
+  /** Sync one Google list with its Trellis target. env: the run's {adapter, apply, now, two, r, fail}. */
+  async function runList(env, listId, l) {
+    const { adapter, apply, now, two, r } = env, full = !l.since || now - (l.fullAt || 0) > DAY;
+    const items = await adapter.tasks(listId, full ? null : l.since);
+    let cursor = msOf(l.since);
+    items.forEach(x => { cursor = Math.max(cursor, msOf(x.updated)); });
+    const C = Object.assign({ listId, l, full, rById: new Map(items.map(x => [x.id, x])), links: listLinks(apply, listId, now), pending: new Set() }, env);
+    await syncLinkedTasks(C);
+    importFresh(C, items);
+    if (two) await exportNew(C);
+    await syncOrder(C);
+    settleSignatures(C);
+    r.cursors[listId] = { since: cursor ? new Date(cursor).toISOString() : null, fullAt: full ? now : (l.fullAt || 0) };
+  }
+
   /**
    * Run one sync of every list switched on in cfg ({direction: "two" | "import", lists: {listId: {on, target (project id;
    * "" = Inbox), since, fullAt}}}) against adapter. apply performs the Trellis side: {tasks() → array, get(id), parent(id) →
@@ -85,133 +275,8 @@ const GTasks = (() => {
     const two = cfg.direction !== "import";
     const r = { imported: 0, created: 0, updatedRemote: 0, updatedLocal: 0, deletedRemote: 0, deletedLocal: 0, moved: 0, conflicts: 0, errors: [], cursors: {} };
     const fail = (op, id, e) => { r.errors.push({ op, taskId: id || null, code: (e && e.code) || "error", message: String((e && e.message) || e).slice(0, 200) }); if (e && FATAL.includes(e.code)) throw e; };
-    for (const [listId, l] of Object.entries(cfg.lists || {})) if (l && l.on) await runList(listId, l);
+    for (const [listId, l] of Object.entries(cfg.lists || {})) if (l && l.on) await runList({ adapter, apply, now, two, r, fail }, listId, l);
     return r;
-
-    /** Sync one Google list with its Trellis target. */
-    async function runList(listId, l) {
-      const full = !l.since || now - (l.fullAt || 0) > DAY;
-      const items = await adapter.tasks(listId, full ? null : l.since);
-      let cursor = msOf(l.since);
-      items.forEach(x => { cursor = Math.max(cursor, msOf(x.updated)); });
-      const rById = new Map(items.map(x => [x.id, x]));
-      const linkedNow = () => apply.tasks().filter(t => t && t.gxTasks && t.gxTasks.list === listId && t.gxTasks.id);
-      const byRemote = new Map(linkedNow().map(t => [t.gxTasks.id, t.id]));
-      /** The Google id of the task's parent in this list: its top linked ancestor (Google nests one level), or "". */
-      const prid = t => { let out = "", p = apply.parent(t.id); const seen = new Set([t.id]); while (p && !seen.has(p)) { seen.add(p); const x = apply.get(p); if (x && !x.deletedAt && x.gxTasks && x.gxTasks.list === listId && x.gxTasks.id) out = x.gxTasks.id; p = apply.parent(p); } return out; };
-      const mapOf = (t, x, extra) => Object.assign({ id: x.id, list: listId, sig: lsig(t, prid(t)), rsig: rsig(x), upd: msOf(x.updated), etag: x.etag || "", pos: x.position || "", parent: x.parent || "", ord: t.order ?? null, at: now }, extra || {});
-      const link = (id, x) => { const t = apply.get(id); if (t) apply.setMap(id, mapOf(t, x)); byRemote.set(x.id, id); };
-      /** Insert options for task t under Google parent np: after its nearest linked sibling above it in Trellis order. */
-      const placeOf = (t, np) => {
-        const key = x => [x.order ?? 1e9, x.createdAt || 0];
-        const before = linkedNow().filter(x => !x.deletedAt && x.id !== t.id && (x.gxTasks.parent || "") === np && (key(x)[0] < key(t)[0] || (key(x)[0] === key(t)[0] && key(x)[1] <= key(t)[1])));
-        before.sort((a, b) => key(a)[0] - key(b)[0] || key(a)[1] - key(b)[1]);
-        return Object.assign(np ? { parent: np } : {}, before.length ? { previous: before[before.length - 1].gxTasks.id } : {});
-      };
-      const pending = new Set(); // changed here, not written (import-only): their old signature stays
-
-      /** Bring Google's version x into task t: mapped fields only, then done / reopened, then the parent. */
-      function pullInto(t, x) {
-        const patch = {};
-        if ((x.title || "") !== clip(t.title, TITLE_MAX) && (x.title || "").trim()) patch.title = x.title;
-        if ((x.notes || "") !== clip(t.notes, NOTES_MAX)) patch.notes = x.notes || "";
-        const due = dueIn(x.due, t.due || null); if (due !== (t.due || null)) patch.due = due;
-        if (Object.keys(patch).length) apply.patch(t.id, patch);
-        const done = x.status === "completed";
-        if (done && !isDone(apply.get(t.id))) apply.complete(t.id);
-        else if (!done && apply.get(t.id).status === "done") apply.reopen(t.id);
-        if ((x.parent || "") !== prid(apply.get(t.id))) apply.setParent(t.id, x.parent && byRemote.has(x.parent) ? byRemote.get(x.parent) : null);
-      }
-
-      // 1. Linked tasks, parents first: deletes both ways, pulls, pushes and conflicts.
-      const depth = t => { let d = 0, p = apply.parent(t.id); const seen = new Set([t.id]); while (p && !seen.has(p) && d < 20) { seen.add(p); d++; p = apply.parent(p); } return d; };
-      for (const t0 of linkedNow().sort((a, b) => depth(a) - depth(b))) {
-        const t = apply.get(t0.id); const m = t.gxTasks;
-        try {
-          const x = rById.get(m.id) || (full ? { id: m.id, deleted: true, gone: true } : null);
-          const lc = lsig(t, prid(t)) !== m.sig;
-          const rc = !!x && (!!x.deleted || rsig(x) !== m.rsig);
-          if (t.deletedAt) { // in Trellis Trash
-            if (!two) continue; // import-only: the link stays, so the Google task is not imported again
-            if (!(x && x.deleted)) {
-              // Google deletes a task's subtasks with it: live linked subtasks move to the top level first
-              for (const c of linkedNow()) if (!c.deletedAt && c.gxTasks.parent === m.id) { const y = await adapter.move(listId, c.gxTasks.id, {}); if (y && y.id) link(c.id, y); r.moved++; }
-              await adapter.remove(listId, m.id); r.deletedRemote++;
-            }
-            apply.setMap(t.id, null); byRemote.delete(m.id); continue;
-          }
-          if (x && x.deleted) { // deleted in Google
-            if (two && lc && (t.updatedAt || 0) > msOf(x.updated) && !x.gone) { // changed here after the delete: put it back
-              r.conflicts++; apply.log(t.id, "Google Tasks", "deleted in Google Tasks", "kept (changed later in Trellis)");
-              const y = await adapter.insert(listId, bodyOf(t), placeOf(t, prid(t))); link(t.id, y); r.created++; continue;
-            }
-            apply.setMap(t.id, null); byRemote.delete(m.id); apply.trash(t.id); r.deletedLocal++; continue;
-          }
-          if (!lc && !rc) { if (x && x.position && x.position !== m.pos) apply.setMap(t.id, Object.assign({}, m, { pos: x.position, upd: msOf(x.updated) })); continue; } // moved in Google only
-          let win = null;
-          if (lc && rc) { r.conflicts++; win = !two || msOf(x.updated) >= (t.updatedAt || 0) ? "google" : "trellis"; }
-          if (rc && (!lc || win === "google")) {
-            if (win) apply.log(t.id, "Google Tasks", "Trellis version (lost the conflict): " + showL(t), "Google Tasks version kept");
-            pullInto(t, x); link(t.id, x); r.updatedLocal++;
-          } else if (lc && two) {
-            if (win) apply.log(t.id, "Google Tasks", "Google Tasks version (lost the conflict): " + showR(x), "Trellis version kept");
-            let y = await adapter.patch(listId, m.id, bodyOf(t));
-            const np = prid(t); const was = x ? (x.parent || "") : (m.parent || "");
-            if (np !== was) { y = await adapter.move(listId, m.id, np ? { parent: np } : {}) || y; r.moved++; }
-            link(t.id, y || x || { id: m.id }); r.updatedRemote++;
-          } else { pending.add(t.id); if (x && x.position && x.position !== m.pos) apply.setMap(t.id, Object.assign({}, m, { pos: x.position })); }
-        } catch (e) { fail("task", t.id, e); }
-      }
-
-      // 2. New in Google → new Trellis tasks in the target (open ones; parents first).
-      const fresh = items.filter(x => !x.deleted && !x.hidden && x.status !== "completed" && !byRemote.has(x.id) && ((x.title || "").trim() || (x.notes || "").trim()));
-      fresh.sort((a, b) => (a.parent ? 1 : 0) - (b.parent ? 1 : 0) || String(a.position || "").localeCompare(String(b.position || "")));
-      for (const x of fresh) {
-        try {
-          const f = { title: (x.title || "").trim() || "Untitled", notes: x.notes || "", due: dueIn(x.due, null), projectId: l.target || null, status: l.target ? "next" : "inbox" };
-          const t = apply.create(f);
-          if (x.parent && byRemote.has(x.parent)) apply.setParent(t.id, byRemote.get(x.parent));
-          link(t.id, x); r.imported++;
-        } catch (e) { fail("import", null, e); }
-      }
-
-      // 3. New in Trellis → new Google tasks (two-way): open tasks of the target project, or Inbox tasks for an Inbox list.
-      if (two) {
-        const target = l.target || null;
-        const mine = apply.tasks().filter(t => t && !t.deletedAt && !t.gxTasks && !isDone(t) && !t.cancelled && String(t.title || "").trim() && (target ? t.projectId === target : !t.projectId && t.status === "inbox"));
-        for (const t0 of mine.sort((a, b) => depth(a) - depth(b))) {
-          try { const t = apply.get(t0.id); const y = await adapter.insert(listId, bodyOf(t), placeOf(t, prid(t))); link(t.id, y); r.created++; }
-          catch (e) { fail("create", t0.id, e); }
-        }
-      }
-
-      // 4. Order of siblings: a reorder in Trellis moves Google's tasks (two-way); otherwise Google's positions set the order.
-      const groups = new Map();
-      linkedNow().filter(t => !t.deletedAt).forEach(t => { const k = t.gxTasks.parent || ""; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); });
-      for (const [parent, sib] of groups) {
-        if (sib.length < 2) continue;
-        try {
-          const loc = sib.slice().sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || (a.createdAt || 0) - (b.createdAt || 0));
-          const rem = sib.slice().sort((a, b) => String(a.gxTasks.pos).localeCompare(String(b.gxTasks.pos)));
-          const same = loc.every((t, i) => t === rem[i]);
-          const movedHere = sib.some(t => (t.order ?? null) !== (t.gxTasks.ord ?? null));
-          if (!same && two && movedHere) {
-            const cur = rem.slice();
-            for (let i = 0; i < loc.length; i++) {
-              if (cur[i] === loc[i]) continue;
-              const y = await adapter.move(listId, loc[i].gxTasks.id, Object.assign(parent ? { parent } : {}, i ? { previous: loc[i - 1].gxTasks.id } : {}));
-              cur.splice(cur.indexOf(loc[i]), 1); cur.splice(i, 0, loc[i]); r.moved++;
-              if (y && y.position) apply.setMap(loc[i].id, Object.assign({}, apply.get(loc[i].id).gxTasks, { pos: y.position, upd: msOf(y.updated) }));
-            }
-          } else if (!same) rem.forEach((t, i) => { if ((t.order ?? null) !== i) apply.setOrder(t.id, i); });
-          sib.forEach(t0 => { const t = apply.get(t0.id); if (t && t.gxTasks && (t.order ?? null) !== (t.gxTasks.ord ?? null)) apply.setMap(t.id, Object.assign({}, t.gxTasks, { ord: t.order ?? null })); });
-        } catch (e) { fail("move", null, e); }
-      }
-
-      // 5. Settle signatures that moved only because a parent link changed in this run (not edits waiting in import-only mode).
-      linkedNow().forEach(t => { if (t.deletedAt || pending.has(t.id)) return; const s = lsig(t, prid(t)); if (s !== t.gxTasks.sig && rById.has(t.gxTasks.id) && rsig(rById.get(t.gxTasks.id)) === t.gxTasks.rsig) apply.setMap(t.id, Object.assign({}, t.gxTasks, { sig: s })); });
-      r.cursors[listId] = { since: cursor ? new Date(cursor).toISOString() : null, fullAt: full ? now : (l.fullAt || 0) };
-    }
   }
   return { API, SCOPE, restAdapter, run, dueIn, dueOut, lsig, rsig, bodyOf };
 })();

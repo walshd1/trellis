@@ -17,33 +17,47 @@ function dueCountdown(t) {
   const n = diffDays(today(), dateOf(t.due)); if (!n) return "";
   return ` <span class="th-left">${esc(n > 0 ? LX("tt.cdLeft", "{count, plural, one {# day left} other {# days left}}", { count: n }) : LX("tt.cdAgo", "{count, plural, one {# day ago} other {# days ago}}", { count: -n }))}</span>`;
 }
-/** A task row's meta chips: due (with the Things countdown), repeat, start, review, project, contexts, tags and the ROW_META extras. */
+/** The meta chips of a task row, in their order: each (t, o: rowHTML's options, T: today) → its html, a list of them, or
+ * nothing (any false value). */
+const ROW_CHIPS = [
+  (t, o, T) => { // due, with the Things countdown
+    const day = t.due && dateOf(t.due), over = day && isOpen(t) && day < T;
+    return day && `<span class="m-due ${over ? "m-over" : day === T ? "m-today" : ""}" title="${esc(LX("drawer.sum.due", "Due {when}", { when: fmtExact(t.due) }))}">${ic(over ? "clock" : "today")}${fmtWhen(t.due)}${dueCountdown(t)}</span>`;
+  },
+  t => t.recurrence && `<span title="${esc(typeof Recur !== "undefined" ? Recur.describe(t.recurrence) : "Repeats")}">${ic("repeat")}</span>`,
+  t => t.start && !Engine.startPassed(t, ctx()) && `<span title="${esc(LX("drawer.sum.start", "Starts {when}", { when: fmtExact(t.start) }))}">${ic("play")}${esc(LX("drawer.sum.start", "Starts {when}", { when: fmtWhen(t.start) }))}</span>`,
+  (t, o, T) => t.reviewAt && isOpen(t) && `<span class="${dateOf(t.reviewAt) <= T ? "m-today" : ""}">${ic("review")}Review ${fmtDate(t.reviewAt)}</span>`,
+  t => { // the next reminder, and how many follow
+    const rems = activeReminderTimes(t).filter(x => x.at > nowStr());
+    return rems.length && isOpen(t) && `<span title="${esc(LX("ix.lit.reminder", "Reminder"))}">${ic("bell")}${fmtWhen(rems[0].at)}${rems.length > 1 ? ` +${rems.length - 1}` : ""}</span>`;
+  },
+  (t, o, T) => VS(t, "myDay") === T && S.route !== "myday" && `<span>${ic("sun")}My Day</span>`,
+  (t, o) => t.assignee && !o.noPerson && `<span>${ic("person")}${esc(t.assignee)}</span>`,
+  t => (t.contexts || []).map(c => `<span>@${esc(c)}</span>`),
+  t => (t.tags || []).map(l => `<span class="m-label" style="color:${esc(tagInk(l))};--tc:${esc(tagColor(l))}">#${esc(l)}</span>`), // --tc: label pills (Vikunja look, js/settings/look-presets.js)
+  t => t.priority && S.settings.priorities && t.priority >= (S.settings.minPriorityBadge || 1) && `<span class="prio ${prioClass(t.priority)}">${esc(prioLabel(t.priority))}</span>`,
+  t => t.estimate && S.settings.estimates !== false && `<span>${ic("clock")}${fmtEst(t.estimate)}</span>`,
+  t => t.energy && `<span>${ic("bolt")}${esc(t.energy)}</span>`,
+  t => { // checklist steps done
+    const n = (t.steps || []).length, d = n && t.steps.filter(s => s.done).length;
+    return n && `<span class="${d === n ? "m-today" : ""}">${ic("steps")}${d}/${n}</span>`;
+  },
+  t => t.notes && `<span>${ic("note")}</span>`,
+  t => (t.attachments || []).length + (t.links || []).length && `<span>${ic("clip")}${t.attachments.length + t.links.length}</span>`,
+  t => (t.comments || []).length && `<span>${ic("note")}${t.comments.length}</span>`,
+  t => (t.pushCount || 0) >= 3 && `<span class="m-over" title="Postponed ${+t.pushCount} times">${ic("hourglass")}${+t.pushCount}</span>`,
+  t => Engine.isBlocked(t, S.tasks) && `<span class="m-over">${ic("lock")}Blocked</span>`,
+  (t, o) => o.showStatus && t.status !== "done" && (o.showStatus === "all" || t.status !== "next") && `<span>${esc(STATUS[t.status])}</span>`, // "all": Next too (review All tasks)
+  t => t.cancelled && "<span>Cancelled</span>",
+  (t, o) => { // the project with the task's identifier; the identifier alone in the project's own list (VK-T26)
+    const p = S.projects[t.projectId], ident = p && p.identifier && t.num ? `${esc(p.identifier)}-${esc(t.num)}` : "";
+    if (p && !o.noProject) return `<span><span class="dot" style="background:${esc(p.color || "var(--muted)")};margin:0;width:8px;height:8px"></span>${esc(p.name)}${ident && ` <span class="mono">${ident}</span>`}</span>`;
+    return ident && `<span class="mono m-ident">${ident}</span>`;
+  },
+];
+/** A task row's meta chips: ROW_CHIPS, then the ROW_META extras and o.extra. */
 function rowMeta(t, o = {}) {
-  const T = today(); const p = S.projects[t.projectId]; const meta = [];
-  const overdue = isOpen(t) && t.due && dateOf(t.due) < T;
-  if (t.due) meta.push(`<span class="m-due ${overdue ? "m-over" : dateOf(t.due) === T ? "m-today" : ""}" title="${esc(LX("drawer.sum.due", "Due {when}", { when: fmtExact(t.due) }))}">${overdue ? ic("clock") : ic("today")}${fmtWhen(t.due)}${dueCountdown(t)}</span>`);
-  if (t.recurrence) meta.push(`<span title="${esc(typeof Recur !== "undefined" ? Recur.describe(t.recurrence) : "Repeats")}">${ic("repeat")}</span>`);
-  if (t.start && !Engine.startPassed(t, ctx())) meta.push(`<span title="${esc(LX("drawer.sum.start", "Starts {when}", { when: fmtExact(t.start) }))}">${ic("play")}${esc(LX("drawer.sum.start", "Starts {when}", { when: fmtWhen(t.start) }))}</span>`);
-  if (t.reviewAt && isOpen(t)) meta.push(`<span class="${dateOf(t.reviewAt) <= T ? "m-today" : ""}">${ic("review")}Review ${fmtDate(t.reviewAt)}</span>`);
-  const rems = activeReminderTimes(t).filter(x => x.at > nowStr());
-  if (rems.length && isOpen(t)) meta.push(`<span title="${esc(LX("ix.lit.reminder", "Reminder"))}">${ic("bell")}${fmtWhen(rems[0].at)}${rems.length > 1 ? ` +${rems.length - 1}` : ""}</span>`);
-  if (VS(t, "myDay") === T && S.route !== "myday") meta.push(`<span>${ic("sun")}My Day</span>`);
-  if (t.assignee && !o.noPerson) meta.push(`<span>${ic("person")}${esc(t.assignee)}</span>`);
-  (t.contexts || []).forEach(c => meta.push(`<span>@${esc(c)}</span>`));
-  (t.tags || []).forEach(l => meta.push(`<span class="m-label" style="color:${esc(tagInk(l))};--tc:${esc(tagColor(l))}">#${esc(l)}</span>`)); // --tc: label pills (Vikunja look, js/settings/look-presets.js)
-  if (t.priority && S.settings.priorities && t.priority >= (S.settings.minPriorityBadge || 1)) meta.push(`<span class="prio ${prioClass(t.priority)}">${esc(prioLabel(t.priority))}</span>`);
-  if (t.estimate && S.settings.estimates !== false) meta.push(`<span>${ic("clock")}${fmtEst(t.estimate)}</span>`);
-  if (t.energy) meta.push(`<span>${ic("bolt")}${esc(t.energy)}</span>`);
-  if ((t.steps || []).length) { const d = t.steps.filter(s => s.done).length; meta.push(`<span class="${d === t.steps.length ? "m-today" : ""}">${ic("steps")}${d}/${t.steps.length}</span>`); }
-  if (t.notes) meta.push(`<span>${ic("note")}</span>`);
-  if ((t.attachments || []).length + (t.links || []).length) meta.push(`<span>${ic("clip")}${t.attachments.length + t.links.length}</span>`);
-  if ((t.comments || []).length) meta.push(`<span>${ic("note")}${t.comments.length}</span>`);
-  if ((t.pushCount || 0) >= 3) meta.push(`<span class="m-over" title="Postponed ${+t.pushCount} times">${ic("hourglass")}${+t.pushCount}</span>`);
-  if (Engine.isBlocked(t, S.tasks)) meta.push(`<span class="m-over">${ic("lock")}Blocked</span>`);
-  if (o.showStatus && t.status !== "done" && (o.showStatus === "all" || t.status !== "next")) meta.push(`<span>${esc(STATUS[t.status])}</span>`); // "all": Next too (review All tasks)
-  if (t.cancelled) meta.push(`<span>Cancelled</span>`);
-  if (p && !o.noProject) meta.push(`<span><span class="dot" style="background:${esc(p.color || "var(--muted)")};margin:0;width:8px;height:8px"></span>${esc(p.name)}${p.identifier && t.num ? ` <span class="mono">${esc(p.identifier)}-${esc(t.num)}</span>` : ""}</span>`);
-  else if (p && p.identifier && t.num) meta.push(`<span class="mono m-ident">${esc(p.identifier)}-${esc(t.num)}</span>`); // the project's own list (VK-T26)
+  const T = today(), meta = ROW_CHIPS.flatMap(chip => chip(t, o, T) || []);
   ROW_META.forEach(fn => { try { const x = fn(t); if (x) meta.push(x); } catch (e) {} });
   if (o.extra) meta.push(o.extra);
   return meta;
