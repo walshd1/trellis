@@ -30,7 +30,7 @@
       const any = Object.values(S.tasks || {}).some(t => !t.deletedAt) || Object.values(S.projects || {}).some(p => !p.deletedAt); if (any) return;
       if ($("#modalWrap") && !$("#modalWrap").hidden) return;
       start("first-run");
-    } catch (e) {}
+    } catch (e) { /* an extra on the page: it works without */ }
   }
   W.maybeAutoTour = maybeAutoTour;
   whenReady(() => atRestAsk().then(() => setTimeout(maybeAutoTour, 700))); // the question about encryption comes first (js/core/ui-render.js)

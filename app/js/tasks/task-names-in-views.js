@@ -52,20 +52,20 @@
   W.decorateMd = decorateMd;
   AFTER.push(() => { try { decorateMd($("#viewBody")); } catch (e) { console.error(e); } });
   let mdQueued = false;
-  const mdObs = new MutationObserver(() => { if (mdQueued) return; mdQueued = true; Promise.resolve().then(() => { mdQueued = false; try { decorateMd($("#viewBody")); } catch (e) {} }); });
+  const mdObs = new MutationObserver(() => { if (mdQueued) return; mdQueued = true; Promise.resolve().then(() => { mdQueued = false; try { decorateMd($("#viewBody")); } catch (e) { /* an extra on the page: it works without */ } }); });
   (() => { const vb = $("#viewBody"); if (vb) mdObs.observe(vb, { childList: true, subtree: true }); })();
   // Notifications: plain text (no ** or link syntax) in the title and body.
-  Pipes.add("notify:text", n => { try { if (mdOn()) return { title: mdPlain(n.title), body: mdPlain(n.body) }; } catch (e) {} return n; });
+  Pipes.add("notify:text", n => { try { if (mdOn()) return { title: mdPlain(n.title), body: mdPlain(n.body) }; } catch (e) { /* sent as it is written */ } return n; });
   // Window title while tracking ("▶ 0:12 Pay **rent**" → "▶ 0:12 Pay rent"); js/tasks/time-tracking.js sets it every tick.
   function plainTitle() {
     try {
       if (!mdOn()) return; const tr = S.settings.tracking; const t = tr && S.tasks[tr.taskId]; if (!t || !t.title) return;
       const raw = t.title.slice(0, 40); const pl = mdPlain(t.title); if (pl === t.title || !document.title.includes(raw)) return;
       document.title = document.title.replace(raw, pl.slice(0, 40));
-    } catch (e) {}
+    } catch (e) { /* an extra on the page: it works without */ }
   }
   W.plainTitle = plainTitle;
-  try { const tEl = document.querySelector("title") || document.head.appendChild(document.createElement("title")); new MutationObserver(plainTitle).observe(tEl, { childList: true, characterData: true, subtree: true }); } catch (e) {}
+  try { const tEl = document.querySelector("title") || document.head.appendChild(document.createElement("title")); new MutationObserver(plainTitle).observe(tEl, { childList: true, characterData: true, subtree: true }); } catch (e) { /* no page to watch */ }
 
   addStyle(`
   .w7u-ln{text-decoration:underline;text-underline-offset:2px}

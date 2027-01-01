@@ -16,7 +16,7 @@
     if (Date.now() - spvUntracked < min * 60000 || (typeof document !== "undefined" && document.hidden)) return;
     spvUntracked = Date.now();
     toast(T("trackRemind", { min }));
-    if (typeof sysNotify === "function") try { sysNotify(T("trackRemindTitle"), T("trackRemind", { min })); } catch (e) {}
+    if (typeof sysNotify === "function") try { sysNotify(T("trackRemindTitle"), T("trackRemind", { min })); } catch (e) { /* no system notifications */ }
   }
   window.spvTrackRemindTick = trackRemindTick;
   setInterval(trackRemindTick, 30000);

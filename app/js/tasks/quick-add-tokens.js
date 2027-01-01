@@ -67,7 +67,7 @@
     let k = "other";
     if (/^\{[^{}]+\}$/.test(gt.trim())) k = "deadline";
     else {
-      let p = null; try { p = parse0(gt); } catch (e) {}
+      let p = null; try { p = parse0(gt); } catch (e) { /* not parsed: no tokens to show */ }
       const kinds = p ? (p.chips || []).map(c => KIND_OF_CHIP[c.kind]).filter(Boolean) : [];
       if (mode === "superprod" && /^!/.test(gt) && kinds.includes("date")) k = "deadline"; else k = kinds[0] || "other";
     }

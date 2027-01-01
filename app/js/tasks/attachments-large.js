@@ -55,7 +55,7 @@
   /** Make object URLs for this device's large attachments still in the store (after a reload), and redraw the open drawer if any came back. */
   async function loadUrls() {
     const me = deviceId(); let n = 0;
-    for (const [, a] of allAtts()) { if (!isBig(a) || a.device !== me || urls.has(a.id)) continue; try { const b = await getFile(a.id); if (b) { urls.set(a.id, URL.createObjectURL(b)); n++; } } catch (e) {} }
+    for (const [, a] of allAtts()) { if (!isBig(a) || a.device !== me || urls.has(a.id)) continue; try { const b = await getFile(a.id); if (b) { urls.set(a.id, URL.createObjectURL(b)); n++; } } catch (e) { /* the file says that it is still loading */ } }
     if (n && S.openId) renderDrawer();
     return n;
   }
@@ -76,7 +76,7 @@
         const coll = kind === "project" ? S.projects : S.tasks; const c = coll[owner.id]; if (!c) { delFile(id); return; }
         c.attachments = (c.attachments || []).concat([{ id, name: String(file.name || "file").slice(0, 200), size: file.size, type: file.type || "application/octet-stream", local: "idb", device: deviceId(), deviceName: deviceName(), addedAt: Date.now() }]);
         if (kind === "project") saveProject(c); else saveTask(c);
-        try { const b = await getFile(id); if (b) urls.set(id, URL.createObjectURL(b)); } catch (e) {}
+        try { const b = await getFile(id); if (b) urls.set(id, URL.createObjectURL(b)); } catch (e) { /* the file says that it is still loading */ }
         toast(IT("attLocal", "{name} ({size}) is kept on this device only: files over 5 MB don't sync.", { name: file.name, size: fmtSize(file.size) })); W.lastAttMsg = "local";
       }
       if (kind === "task" && S.openId === owner.id) renderDrawer();

@@ -79,7 +79,7 @@ const TrellisSyncTransports = (() => {
           if (parentId) args.parentId = parentId;
           const id = extractId(await call("create_file", args));
           if (!id) throw { code: "tool_error", message: "Drive didn't return the new file's id." };
-          if (prevId && prevId !== id) { try { await call("trash_file", { fileId: prevId }); } catch (e) {} }
+          if (prevId && prevId !== id) { try { await call("trash_file", { fileId: prevId }); } catch (e) { /* the new copy is saved; the old one stays in Drive */ } }
           return id;
         },
         async remove(id) { await call("trash_file", { fileId: id }); },

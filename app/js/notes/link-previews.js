@@ -63,7 +63,7 @@
   W.enhanceCards = enhanceCards;
   let cardTimer = null;
   const mo = new MutationObserver(() => { if (cardTimer || !known()) return; cardTimer = setTimeout(() => { cardTimer = null; enhanceCards(); }, 120); });
-  try { mo.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+  try { mo.observe(document.body, { childList: true, subtree: true }); } catch (e) { /* no page to watch */ }
 
   const css = document.createElement("style");
   css.textContent = `.afe-card-a.w9p-lp{align-items:stretch}.w9p-lp-d{white-space:normal!important;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:12.5px;color:var(--fg-2,var(--muted))}.w9p-lp-img{flex:none;width:96px;height:64px;object-fit:cover;border-radius:6px;margin-left:auto}

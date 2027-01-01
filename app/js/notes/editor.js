@@ -635,7 +635,7 @@
    *  "nice 🚀", appflowy-editor AFE-17). */
   function eatTrigger(st) {
     const m = st.menu; if (!m || !m.start) return; const r = selRange(st.ed); if (!r) return;
-    try { const del = document.createRange(); del.setStart(m.start.node, m.start.off); del.setEnd(r.startContainer, r.startOffset); del.deleteContents(); const line = lineEl(st.ed, m.start.node); if (line && !line.textContent && !line.querySelector("br,img,.afe-atom,input")) { line.appendChild(document.createElement("br")); placeCaret(line); } } catch (e) {}
+    try { const del = document.createRange(); del.setStart(m.start.node, m.start.off); del.setEnd(r.startContainer, r.startOffset); del.deleteContents(); const line = lineEl(st.ed, m.start.node); if (line && !line.textContent && !line.querySelector("br,img,.afe-atom,input")) { line.appendChild(document.createElement("br")); placeCaret(line); } } catch (e) { /* the caret moved on: the text stays as typed */ }
     change(st);
   }
   function pickMenu(st, k) { const m = st.menu; if (!m) return; const it = m.items[k]; if (!it) return; eatTrigger(st); closeMenu(st); m.onPick(it); }
@@ -1191,12 +1191,12 @@
         CSS.highlights.set("afe-find", new Highlight(...ranges)); if (ranges[f.i]) CSS.highlights.set("afe-find-cur", new Highlight(ranges[f.i])); else CSS.highlights.delete("afe-find-cur");
         const cur = ranges[f.i]; if (cur && !keep) { const rect = cur.getBoundingClientRect(); const el = cur.startContainer.parentElement; if (el && (rect.top < 0 || rect.bottom > innerHeight)) el.scrollIntoView({ block: "center" }); }
       }
-    } catch (e) {}
+    } catch (e) { /* no highlights in this browser: the count is shown */ }
   }
   /** Find bar commands: next, previous, replace, replace all, close. */
   function findCmd(st, v) {
     const f = st.find; if (!f) return;
-    if (v === "close") { f.el.remove(); st.find = null; try { CSS.highlights.delete("afe-find"); CSS.highlights.delete("afe-find-cur"); } catch (e) {} st.ed.focus(); return; }
+    if (v === "close") { f.el.remove(); st.find = null; try { CSS.highlights.delete("afe-find"); CSS.highlights.delete("afe-find-cur"); } catch (e) { /* the browser does not have this */ } st.ed.focus(); return; }
     if (!f.hits.length) return;
     if (v === "next" || v === "prev") { f.i = (f.i + (v === "next" ? 1 : -1) + f.hits.length) % f.hits.length; findRun(st, true); return; }
     const rep = $1(".afe-find-r", f.el).value;

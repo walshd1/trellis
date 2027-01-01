@@ -42,7 +42,7 @@
         const a = (t.attachments || []).find(x => !pend.voice.before.has(x.id) && /^audio\//.test(x.type || ""));
         if (a) { a.commentVoice = true; t.comments = (t.comments || []).concat([{ id: newId(), text: "", at: Date.now(), voice: a.id }]); pend.voice = null; }
       }
-    } catch (e) {}
+    } catch (e) { console.error(e); }
   }, -10);
   document.addEventListener("keydown", e => {
     if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || !e.target || e.target.id !== "d-cmt") return;

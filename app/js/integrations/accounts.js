@@ -6,7 +6,7 @@
   const IT = LXP("gx.");
   /** @type {any} open namespace: other code adds members (window.SourcesUI is any in app/types/globals.d.ts) */ const W = window.SourcesUI = { msg: {}, busy: {}, calRuns: 0, last: {}, hiddenAreaCap: 0, autoRuns: [], fetch: null };
   /** Device meta (TrellisStorage.meta, else localStorage under "gx-meta-"): account tokens stay on this device. */
-  const META = () => (typeof TrellisStorage !== "undefined" ? TrellisStorage.meta : { get: (k, d) => { try { const v = SafeJSON.or(localStorage.getItem("gx-meta-" + k), null); return v == null ? d : v; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem("gx-meta-" + k, JSON.stringify(v)); } catch (e) {} }, patch(k, v) { this.set(k, Object.assign({}, this.get(k, {}), v)); } });
+  const META = () => (typeof TrellisStorage !== "undefined" ? TrellisStorage.meta : { get: (k, d) => { try { const v = SafeJSON.or(localStorage.getItem("gx-meta-" + k), null); return v == null ? d : v; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem("gx-meta-" + k, JSON.stringify(v)); } catch (e) { /* storage full or blocked: it holds until the page closes */ } }, patch(k, v) { this.set(k, Object.assign({}, this.get(k, {}), v)); } });
   const apps = () => !!window.TRELLIS_PLATFORM;
   /* Plain web page / self-hosted web app (not the claude.ai artifact, whose CSP blocks other hosts): Dropbox and Microsoft
      Graph answer browser CORS requests, so Dropbox / OneDrive sync, Graph task sources and Outlook calendar run directly here. */
@@ -69,7 +69,7 @@
     const pend = META().get("gxPkce", null);
     if (!code || !pend || pend.state !== state) return;
     META().set("gxPkce", null);
-    try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {}
+    try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) { /* the address bar stays as it is */ }
     try {
       const tok = await Sources.exchangeCode(net(), pend.provider, Object.assign({ clientId: pend.clientId, code, verifier: pend.verifier, redirectUri: pend.redirectUri, tenant: pend.tenant, tokenUrl: acct(pend.k).tokenUrl }, await tokenVia(pend.k, pend.provider)));
       setAcct(pend.k, Object.assign(acct(pend.k), tok));

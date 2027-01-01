@@ -251,7 +251,7 @@ BODY.calendar = () => {
 };
 bodyLayers("calendar");
 
-ACT["tc-days"] = (el) => { const n = Number(el.value); S.ui.calDays = n; try { localStorage.setItem("trellis-tc-days", String(n)); } catch (e) {} scheduleRender(); };
+ACT["tc-days"] = (el) => { const n = Number(el.value); S.ui.calDays = n; try { localStorage.setItem("trellis-tc-days", String(n)); } catch (e) { /* storage full or blocked: it holds until the page closes */ } scheduleRender(); };
 ACT["tc-done"] = () => { S.ui.calShowDone = !S.ui.calShowDone; scheduleRender(); };
 ACT["tc-starts"] = () => { lpSet("calStarts", lpGet("calStarts") !== false ? false : null); scheduleRender(); };
 ACT["tc-panel"] = () => { S.ui.calPanelClosed = !S.ui.calPanelClosed; scheduleRender(); };
@@ -309,7 +309,7 @@ function calBindDnD(root) {
     else if (plan) calDragInfo = { kind: "plan", id: plan.dataset.calPlan };
     else return;
     S.dragging = true;
-    try { e.dataTransfer.setData("text/plain", calDragInfo.id); e.dataTransfer.effectAllowed = "move"; } catch (err) {}
+    try { e.dataTransfer.setData("text/plain", calDragInfo.id); e.dataTransfer.effectAllowed = "move"; } catch (err) { /* the drag data is read-only here */ }
   });
   root.addEventListener("dragend", () => { calDragInfo = null; S.dragging = false; $$(".tc-over").forEach(x => x.classList.remove("tc-over")); scheduleRender(); });
   const target = e => {

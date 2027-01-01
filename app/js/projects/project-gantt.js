@@ -188,7 +188,7 @@
         const x0 = e.clientX, left0 = parseFloat(bar.style.left), w0 = parseFloat(bar.style.width), DW = dayW(bar.closest(".g-wrap")); // px per day at this Gantt's zoom
         let days = 0;
         S.dragging = true; bar.classList.add("dragging");
-        try { bar.setPointerCapture(e.pointerId); } catch (err) {}
+        try { bar.setPointerCapture(e.pointerId); } catch (err) { /* the pointer is gone already */ }
         const mv = ev => {
           days = Math.round((ev.clientX - x0) / DW);
           if (mode === "move") bar.style.left = left0 + days * DW + "px";

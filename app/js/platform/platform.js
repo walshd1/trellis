@@ -69,7 +69,7 @@ const TrellisPlatform = (() => {
      this config and its own secrets; it starts from the shared config with sync turned off. Switching to or from it reloads. */
   const WS_NS = (() => { try { const t = W.TrellisStorage || (typeof TrellisStorage !== "undefined" ? TrellisStorage : null); return t && t.meta && t.meta.wsPrefix ? t.meta.wsPrefix() : ""; } catch (e) { return ""; } })(); // eslint-disable-line no-undef
   const CFG_KEY = "trellis-platform-v1" + (WS_NS ? ":" + WS_NS : "");
-  try { if (WS_NS && !W.localStorage.getItem(CFG_KEY)) { const o = SJ.or(W.localStorage.getItem("trellis-platform-v1"), null); if (o) { delete o.sync; W.localStorage.setItem(CFG_KEY, JSON.stringify(o)); } } } catch (e) {}
+  try { if (WS_NS && !W.localStorage.getItem(CFG_KEY)) { const o = SJ.or(W.localStorage.getItem("trellis-platform-v1"), null); if (o) { delete o.sync; W.localStorage.setItem(CFG_KEY, JSON.stringify(o)); } } } catch (e) { /* storage blocked: the default */ }
   /** The default platform configuration: a new device id, notifications on, no sync provider, capture off, no calendar
    * feeds, AI off. */
   const defaults = () => ({
@@ -82,9 +82,9 @@ const TrellisPlatform = (() => {
     ai: { enabled: false, provider: "anthropic", baseUrl: "", model: "" },
   });
   let cfg = defaults();
-  try { const raw = W.localStorage.getItem(CFG_KEY); if (raw) { const o = SJ.or(raw, {}, { maxDepth: 32 }); cfg = Object.assign(defaults(), o); for (const k of ["notify", "sync", "capture", "ics", "ai"]) cfg[k] = Object.assign(defaults()[k], o[k] || {}); for (const k of ["webdav", "gdrive", "selfhosted"]) cfg.sync[k] = Object.assign(defaults().sync[k], (o.sync || {})[k] || {}); } } catch (e) {}
+  try { const raw = W.localStorage.getItem(CFG_KEY); if (raw) { const o = SJ.or(raw, {}, { maxDepth: 32 }); cfg = Object.assign(defaults(), o); for (const k of ["notify", "sync", "capture", "ics", "ai"]) cfg[k] = Object.assign(defaults()[k], o[k] || {}); for (const k of ["webdav", "gdrive", "selfhosted"]) cfg.sync[k] = Object.assign(defaults().sync[k], (o.sync || {})[k] || {}); } } catch (e) { /* storage blocked: the default */ }
   if (!cfg.deviceName) cfg.deviceName = ({ desktop: "Desktop", android: "Android", ios: "iPhone or iPad", pwa: "Web app" })[env().kind] || "Trellis";
-  const saveCfg = () => { try { W.localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {} };
+  const saveCfg = () => { try { W.localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) { if (W.reportSaveError) W.reportSaveError(e, "platform"); } };
   saveCfg();
 
   /* ---------- secrets: OS keychain (desktop), secure storage / Preferences (mobile) ---------- */
@@ -227,7 +227,7 @@ const TrellisPlatform = (() => {
   /** The remembered network failures (localStorage NET_KEY) that are still within NET_TTL, by key. */
   const netMap = () => { try { const v = SJ.or(W.localStorage.getItem(NET_KEY), {}), now = Date.now(), o = {}; for (const k in v) if (now - v[k] < NET_TTL) o[k] = v[k]; return o; } catch (x) { return {}; } };
   const netOk = host => Object.prototype.hasOwnProperty.call(netMap(), host);
-  const netForget = () => { netNo.clear(); try { W.localStorage.removeItem(NET_KEY); } catch (x) {} };
+  const netForget = () => { netNo.clear(); try { W.localStorage.removeItem(NET_KEY); } catch (x) { /* storage blocked: nothing was kept */ } };
   const netPlugin = () => { const P = capPlugin("TrellisNet"), C = W.Capacitor; return P && (!C.isPluginAvailable || C.isPluginAvailable("TrellisNet")) ? P : null; }; // (a lookup that fails refuses)
   /** Every address `host` resolves to passes `ok` (or, without the plugin, the person allows the host) → true / false /
    *  "ask" (no plugin, not allowed yet, and the person did not start this lookup). */
@@ -246,7 +246,7 @@ const TrellisPlatform = (() => {
       let msg; try { msg = I18n.t("w10a.netAsk", { host }); } catch (x) { msg = ""; } // eslint-disable-line no-undef
       if (!msg || msg === "w10a.netAsk") msg = `Trellis wants to fetch the page title from ${host}. This version of the app can't check whether that name points into your local network. Allow it?`;
       const yes = !!(await pub.confirm(msg));
-      if (yes) { const m = netMap(); m[host] = Date.now(); const keep = Object.keys(m).sort((a, b) => m[b] - m[a]).slice(0, 200); try { W.localStorage.setItem(NET_KEY, JSON.stringify(Object.fromEntries(keep.map(k => [k, m[k]])))); } catch (x) {} } else netNo.add(host);
+      if (yes) { const m = netMap(); m[host] = Date.now(); const keep = Object.keys(m).sort((a, b) => m[b] - m[a]).slice(0, 200); try { W.localStorage.setItem(NET_KEY, JSON.stringify(Object.fromEntries(keep.map(k => [k, m[k]])))); } catch (x) { /* storage full or blocked: it holds until the page closes */ } } else netNo.add(host);
       return yes;
     });
     netQ = ask.catch(() => false); return ask.catch(() => false);
@@ -304,8 +304,8 @@ const TrellisPlatform = (() => {
     if (N.permission === null) { try { const p = await LN.checkPermissions(); N.permission = p.display; if (p.display !== "granted") N.permission = (await LN.requestPermissions()).display; } catch (e) { N.permission = "denied"; } }
     if (!N.actionsReady) {
       N.actionsReady = true;
-      try { await LN.registerActionTypes({ types: [{ id: "TRELLIS_REMINDER", actions: [{ id: "done", title: "Done" }, { id: "snooze", title: "Snooze 10 min" }, { id: "open", title: "Open", foreground: true }] }] }); } catch (e) {}
-      try { if (env().kind === "android" && LN.createChannel) await LN.createChannel({ id: "reminders", name: "Reminders", description: "Task reminders from Trellis", importance: 5, visibility: 1, vibration: true }); } catch (e) {}
+      try { await LN.registerActionTypes({ types: [{ id: "TRELLIS_REMINDER", actions: [{ id: "done", title: "Done" }, { id: "snooze", title: "Snooze 10 min" }, { id: "open", title: "Open", foreground: true }] }] }); } catch (e) { /* not on this system: plain reminders */ }
+      try { if (env().kind === "android" && LN.createChannel) await LN.createChannel({ id: "reminders", name: "Reminders", description: "Task reminders from Trellis", importance: 5, visibility: 1, vibration: true }); } catch (e) { /* not on this system: plain reminders */ }
     }
     return N.permission === "granted";
   }
@@ -382,7 +382,8 @@ const TrellisPlatform = (() => {
   const setSyncCfg = patch => { if (meta()) meta().patch("sync", patch); else { Object.assign(cfg.sync, patch); saveCfg(); } };
   /** The WebDAV settings: address, user and password from device meta, falling back to the old platform config. */
   const webdavCfg = () => { const m = meta() ? meta().get("webdav", {}) || {} : {}; return { url: m.url || cfg.sync.webdav.url || "", username: m.username || cfg.sync.webdav.user || "", password: m.password || "" }; };
-  const refreshSettingsUI = () => { if (typeof W.refreshSettings === "function") { try { W.refreshSettings(); } catch (e) {} } refreshSection(); };
+  /** Draw the Settings page again when it is open (js/settings refreshSettings). */
+  const refreshSettingsUI = () => { if (typeof W.refreshSettings === "function") { try { W.refreshSettings(); } catch (e) { /* not drawn yet: the next redraw has it */ } } refreshSection(); };
 
   const PROVIDERS = [];
   const providerById = id => PROVIDERS.find(p => p.id === id) || ((W.SYNC_PROVIDERS || (typeof SYNC_PROVIDERS !== "undefined" ? SYNC_PROVIDERS : [])).find(p => p.id === id)); // eslint-disable-line no-undef
@@ -436,7 +437,7 @@ const TrellisPlatform = (() => {
         await ensureDir();
         const r = await req("PUT", url(name), { "Content-Type": "application/json" }, text);
         if (![200, 201, 204].includes(r.status)) fail(r, "upload");
-        try { const m = await req("GET", url(MANIFEST)); const files = new Set(m.status === 200 ? (SJ.or(m.text, {}, { maxBytes: 1048576, maxDepth: 32 }).files || []) : []); if (!files.has(name)) { files.add(name); await req("PUT", url(MANIFEST), { "Content-Type": "application/json" }, JSON.stringify({ files: [...files].sort() })); } } catch (e) {}
+        try { const m = await req("GET", url(MANIFEST)); const files = new Set(m.status === 200 ? (SJ.or(m.text, {}, { maxBytes: 1048576, maxDepth: 32 }).files || []) : []); if (!files.has(name)) { files.add(name); await req("PUT", url(MANIFEST), { "Content-Type": "application/json" }, JSON.stringify({ files: [...files].sort() })); } } catch (e) { /* the file is saved; its name is added at the next upload (only servers without PROPFIND read this list) */ }
         return name;
       },
       async remove(id) { const r = await req("DELETE", url(id)); if (r.status >= 400 && r.status !== 404) fail(r, "delete"); },
@@ -488,7 +489,7 @@ const TrellisPlatform = (() => {
     const got = new Promise((resolve, reject) => { const p = G.pending = { resolve, reject, redirect, state, exp: Date.now() + 300000, timer: 0 }; p.timer = setTimeout(() => { if (G.pending === p) { G.pending = null; reject(new Error("Google sign-in timed out.")); } }, 300000); });
     if (e.tauri) await invoke("open_url", { url });
     else { const B = capPlugin("Browser"); if (B) await B.open({ url }); else W.open(url, "_system"); }
-    const back = new URL(await got); try { const B = capPlugin("Browser"); if (B && e.cap) B.close(); } catch (x) {}
+    const back = new URL(await got); try { const B = capPlugin("Browser"); if (B && e.cap) B.close(); } catch (x) { /* no in-app browser to close */ }
     if (back.searchParams.get("state") !== state) throw new Error("Google sign-in was interrupted. Try again.");
     if (back.searchParams.get("error")) throw new Error(`Google sign-in was cancelled (${back.searchParams.get("error")}).`);
     const secret = await secrets.get("gdrive-client-secret");
@@ -704,7 +705,7 @@ const TrellisPlatform = (() => {
     if (q.get("link")) { used = true; DL.queue.push(q.get("link")); }
     if (q0.get("file-handler") != null || q0.get("share-target") != null) used = true;
     if (Object.keys(pq).length && PWA.on) Lazy.use("pwaplus", () => PWAX.params(pq)); // eslint-disable-line no-undef
-    if (used) { try { history.replaceState(null, "", W.location.pathname + W.location.hash); } catch (e) {} }
+    if (used) { try { history.replaceState(null, "", W.location.pathname + W.location.hash); } catch (e) { /* the address bar stays as it is */ } }
   }
   const PWA = { on: false }; // pwaBoot ran (the PWA build with the shell)
   /* ---------- installed web app (PWA build only): the Lazy group "pwaplus" (js/platform/pwa-sw.js, pwa-plus.js) ----------
@@ -909,9 +910,9 @@ const TrellisPlatform = (() => {
     if (e.cap) {
       const App = capPlugin("App"), LN = capPlugin("LocalNotifications");
       if (App) {
-        try { App.addListener("appUrlOpen", IN.guard("native.deeplink", { type: "text", max: 300000 }, handleDeepLink, ev => ev && ev.url)); } catch (x) {}
-        try { App.addListener("resume", () => { reschedule(); runSync("resume"); refreshIcs(); resumeFns.forEach(f => { try { f(); } catch (y) {} }); }); } catch (x) {}
-        try { Promise.resolve(App.getLaunchUrl && App.getLaunchUrl()).then(r => r && r.url && IN.guard("native.deeplink", { type: "text", max: 300000 }, handleDeepLink, x => x)(r.url), () => {}); } catch (x) {}
+        try { App.addListener("appUrlOpen", IN.guard("native.deeplink", { type: "text", max: 300000 }, handleDeepLink, ev => ev && ev.url)); } catch (x) { /* this app build does not have the plug-in call */ }
+        try { App.addListener("resume", () => { reschedule(); runSync("resume"); refreshIcs(); resumeFns.forEach(f => { try { f(); } catch (y) { /* one listener fails: the others run */ } }); }); } catch (x) { /* this app build does not have the plug-in call */ }
+        try { Promise.resolve(App.getLaunchUrl && App.getLaunchUrl()).then(r => r && r.url && IN.guard("native.deeplink", { type: "text", max: 300000 }, handleDeepLink, x => x)(r.url), () => {}); } catch (x) { /* this app build does not have the plug-in call */ }
       }
       if (LN) try { LN.addListener("localNotificationActionPerformed", ev => onNotificationAction(ev && ev.actionId, ev && ev.notification && ev.notification.extra)); } catch (x) {} // checked in onNotificationAction (NOTIF_ACTION)
     }
@@ -939,7 +940,7 @@ const TrellisPlatform = (() => {
   const resumeFns = [];
   /** Install js/platform/native-shell.js, loading it once when it is not there yet. */
   function loadW13D() {
-    if (W.W13D && W.W13D.full) { try { W.W13D.install(); } catch (e) {} return; }
+    if (W.W13D && W.W13D.full) { try { W.W13D.install(); } catch (e) { /* an extra on the page: it works without */ } return; }
     if (document.querySelector('script[data-w13d]')) return;
     const sc = document.createElement("script"); sc.src = "js/platform/native-shell.js"; sc.async = true; sc.dataset.w13d = "1"; document.head.appendChild(sc);
   }
@@ -952,7 +953,7 @@ const TrellisPlatform = (() => {
     upsert: ev => pl.upsert(ev).then(r => ({ eventId: r && r.eventId })), delete: a => pl.delete(a).then(r => ({ deleted: !!(r && r.deleted) })) });
   /** iOS App Group files (27, 246) through the TrellisAppGroup plugin: the capture queue and the read snapshot. */
   const capGroup = pl => ({ list: dir => pl.list({ dir }).then(r => (r && r.names) || []), read: name => pl.read({ name }).then(r => (r && r.text) || ""), readFile: name => pl.readFile({ name }).then(r => (r && r.data) || ""),
-    write: (name, text) => pl.write({ name, text }), remove: name => pl.remove({ name }), onChange: fn => { try { pl.addListener("queueChanged", () => fn()); } catch (e) {} } });
+    write: (name, text) => pl.write({ name, text }), remove: name => pl.remove({ name }), onChange: fn => { try { pl.addListener("queueChanged", () => fn()); } catch (e) { /* this app build does not have the plug-in call */ } } });
   /** Native start-up: in the desktop app, the device calendar when supported, the native shell and the built-in title
    * bar for a frameless window; in Capacitor, the calendar and App Group plugins and then the native shell. */
   function nativeBoot() {

@@ -92,7 +92,7 @@
   };
   ACT["vx-sum"] = el => { const o = sumOpts(); const k = el.dataset.k; o[k] = el.type === "checkbox" ? el.checked : el.value || null; if (k === "from" || k === "to") o.period = "custom"; S.ui.vxSum = o; renderBody(); };
   ACT["vx-sum-copy"] = () => copyText(summaryText().text, VT("sumCopied", "Summary copied"));
-  ACT["vx-sum-share"] = () => { try { Promise.resolve(navigator.share({ title: VT("summary", "Summary"), text: summaryText().text })).catch(() => {}); } catch (e) {} };
+  ACT["vx-sum-share"] = () => { try { Promise.resolve(navigator.share({ title: VT("summary", "Summary"), text: summaryText().text })).catch(() => {}); } catch (e) { /* no share sheet */ } };
   ACT["vx-sum-dl"] = () => Promise.resolve(CAP.downloads.save({ filename: `summary-${today()}.txt`, data: summaryText().text })).then(() => toast(VT("sumSaved", "Summary saved")), () => {});
   ACT["vx-share-summary"] = (el, e, c) => { S.ui.vxSum = Object.assign(sumOpts(), { period: c.v || "week" }); go("summary"); };
   // Worklog: "Share summary" in the header; export buttons on each month and week row.
@@ -105,7 +105,7 @@
           const [y, m] = M.key.split("-").map(Number); wlRanges[M.key] = [M.key + "-01", ymd(new Date(y, m, 0))];
           M.weeks.forEach(Wk => { const ds = Wk.days.map(d => d.key).sort(); if (!ds.length) return; const mon = addDays(ds[0], -((parseYmd(ds[0]).getDay() + 6) % 7)); wlRanges[M.key + "-w" + Wk.key] = [mon, addDays(mon, 6)]; });
         }));
-      } catch (e) {}
+      } catch (e) { /* an extra on the page: it works without */ }
       return inner(args);
   };
   /** After a worklog render (js/views/boards.js's AFTER entry): Share summary in the header, an export button on each row. */

@@ -14,9 +14,9 @@ function TrellisPlatformIcs(ctx) {
      External calendars (ICS feeds; apps only)
      ===================================================================== */
   const ICS_KEY = "trellis-ics-cache-v1";
-  const icsCache = {}, readIcs = () => { try { Object.assign(icsCache, SJ.or(W.localStorage.getItem(ICS_KEY), {})); } catch (e) {} };
+  const icsCache = {}, readIcs = () => { try { Object.assign(icsCache, SJ.or(W.localStorage.getItem(ICS_KEY), {})); } catch (e) { /* storage blocked: the default */ } };
   readIcs(); if (W.whenReady) W.whenReady(readIcs); // ready: with encryption at rest it opens only then
-  const saveIcs = () => { try { W.localStorage.setItem(ICS_KEY, JSON.stringify(icsCache)); } catch (e) {} };
+  const saveIcs = () => { try { W.localStorage.setItem(ICS_KEY, JSON.stringify(icsCache)); } catch (e) { /* storage full or blocked: it holds until the page closes */ } };
   /** Fetch one calendar feed (webcal:// as https, URL checked), check it is an .ics file, parse and cache its events. */
   async function refreshFeed(feed) {
     const url = String(feed.url).replace(/^webcal:\/\//i, "https://");
@@ -49,7 +49,7 @@ function TrellisPlatformIcs(ctx) {
     W.externalCalendarEvents = externalCalendarEvents;
     const ov = (a, b) => externalCalendarEvents(a, b);
     Object.assign(ov, { id: "ics", label: "Calendar feeds", events: ov });
-    if (typeof W.registerCalendarOverlay === "function") { try { W.registerCalendarOverlay(ov); return; } catch (e) {} }
+    if (typeof W.registerCalendarOverlay === "function") { try { W.registerCalendarOverlay(ov); return; } catch (e) { /* the calendar refused it: added to the list below */ } }
     W.TRELLIS_CALENDAR_OVERLAYS = W.TRELLIS_CALENDAR_OVERLAYS || [];
     if (!W.TRELLIS_CALENDAR_OVERLAYS.includes(ov)) W.TRELLIS_CALENDAR_OVERLAYS.push(ov);
   }

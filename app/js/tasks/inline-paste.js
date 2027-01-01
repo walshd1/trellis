@@ -48,7 +48,7 @@
     if (c.v === "edit") {
       const f = live(); const inp = f[P.field] || f.querySelector(`[name="${P.field}"]`); if (!inp) return;
       const flat = P.raw.replace(/\r\n?/g, "\n").split("\n").map(x => x.trim()).filter(Boolean).join(" ");
-      inp.value = P.before.slice(0, P.start ?? P.before.length) + flat + P.before.slice(P.end ?? P.before.length); try { inp.focus(); const at = (P.start ?? 0) + flat.length; inp.setSelectionRange(at, at); } catch (x) {}
+      inp.value = P.before.slice(0, P.start ?? P.before.length) + flat + P.before.slice(P.end ?? P.before.length); try { inp.focus(); const at = (P.start ?? 0) + flat.length; inp.setSelectionRange(at, at); } catch (x) { /* this field has no text selection */ }
       return;
     }
     if (c.v === "one") { submit(P.lines.map(l => l.trim()).join(" ")); return; }

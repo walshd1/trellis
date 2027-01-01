@@ -43,7 +43,7 @@
     Store.replaceAll({ tasks, projects, settings });
     Object.values(tasks).forEach(t => persistTask(t)); Object.values(projects).forEach(p => persistProject(p));
     if (typeof migrateIfNeeded === "function") migrateIfNeeded();
-    persistSettings(); try { invalidateHeader(); } catch (e) {} if (S.sel) S.sel.clear(); scheduleRender();
+    persistSettings(); try { invalidateHeader(); } catch (e) { /* not drawn yet: the next redraw has it */ } if (S.sel) S.sel.clear(); scheduleRender();
   }
 
   C["io-backup"] = () => {

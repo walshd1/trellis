@@ -138,7 +138,7 @@ function dockAlerts() {
   el.insertAdjacentHTML("afterbegin", `<button type="button" class="al-head" data-act="al-fold" aria-expanded="${!folded}">${ic("bell")}<span>${esc(L("alerts.count", { count: n }))}</span><span class="sp"></span><span class="al-tog">${esc(folded ? L("alerts.show") : L("alerts.hide"))}</span></button>`);
 }
 ACT["al-fold"] = () => { const el = $("#alerts"); S.ui.alertsFolded = !(el && el.classList.contains("folded")); dockAlerts(); };
-if (typeof matchMedia === "function") { try { matchMedia("(max-width: 700px)").addEventListener("change", () => { dockAlerts(); scheduleRender(); }); } catch (e) {} }
+if (typeof matchMedia === "function") { try { matchMedia("(max-width: 700px)").addEventListener("change", () => { dockAlerts(); scheduleRender(); }); } catch (e) { /* the browser does not have this */ } }
 
 /* ---------- Focus header strip (ui-sp): one line; habit counters folded by default ---------- */
 ACT["habits-toggle"] = () => { lpSet("habits", !lpGet("habits", false)); scheduleRender(); };

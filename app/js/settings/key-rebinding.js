@@ -157,7 +157,7 @@
      ====================================================================== */
   AFTER.push(() => {
     try { applyTheme(); injectThemeControls(); } catch (e) { console.error(e); }
-    try { if (!/^settings/.test(String(S.route || ""))) W.rec = null; } catch (e) {}
+    try { if (!/^settings/.test(String(S.route || ""))) W.rec = null; } catch (e) { /* an extra on the page: it works without */ }
     try { if (EL().mode === "inrow") placeEditor(); } catch (e) { console.error(e); }
     requestAnimationFrame(hlAll);
   });

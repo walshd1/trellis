@@ -30,7 +30,7 @@ function calWeekStart() { const w = S.settings.weekStart; return w === 0 || w ==
 function calStartOfWeek(d) { const dow = parseYmd(d).getDay(); return addDays(d, -((dow - calWeekStart() + 7) % 7)); }
 /** How many days the multi-day week view shows (2–7): S.ui.calDays, first read from localStorage trellis-tc-days. */
 function calDaysCount() {
-  if (S.ui.calDays == null) { try { const v = Number(localStorage.getItem("trellis-tc-days")); if (v >= 2 && v <= 7) S.ui.calDays = v; } catch (e) {} }
+  if (S.ui.calDays == null) { try { const v = Number(localStorage.getItem("trellis-tc-days")); if (v >= 2 && v <= 7) S.ui.calDays = v; } catch (e) { /* storage blocked: the default */ } }
   const n = Number(S.ui.calDays);
   return n >= 2 && n <= 7 ? n : (window.innerWidth < 700 ? 3 : 7);
 }

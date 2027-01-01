@@ -75,7 +75,7 @@
   /** A date chip's label in the interface language (Today / Tomorrow / weekday / date, plus the time when given). @param {string} d YYYY-MM-DD @param {string} [tm] HH:MM */
   function dateLabel(d, tm) {
     const dt = new Date(d + "T" + (tm || "12:00")); if (isNaN(dt)) return d;
-    let lang = "en"; try { lang = document.documentElement.lang || navigator.language || "en"; } catch (e) {}
+    let lang = "en"; try { lang = document.documentElement.lang || navigator.language || "en"; } catch (e) { /* no document here (tests): English */ }
     const o = { weekday: "short", month: "short", day: "numeric" }; if (d.slice(0, 4) !== String(todayStr()).slice(0, 4)) o.year = "numeric";
     let s; try { s = dt.toLocaleDateString(lang, o); } catch (e) { s = d; }
     return tm ? s + " " + tm : s;
@@ -153,7 +153,7 @@
     if (window.katex || AFE.noCdn) return;
     loadScript("katex", CDN.katex).then(ok => {
       if (!ok || !window.katex) return;
-      try { if (!$1('link[data-afe="katex"]')) { const l = document.createElement("link"); l.rel = "stylesheet"; l.integrity = SRI.katexCss; l.crossOrigin = "anonymous"; l.href = CDN.katexCss; l.dataset.afe = "katex"; document.head.appendChild(l); } } catch (e) {}
+      try { if (!$1('link[data-afe="katex"]')) { const l = document.createElement("link"); l.rel = "stylesheet"; l.integrity = SRI.katexCss; l.crossOrigin = "anonymous"; l.href = CDN.katexCss; l.dataset.afe = "katex"; document.head.appendChild(l); } } catch (e) { /* without the style sheet the formula is plain */ }
       $all(".afe-math, .afe-imath").forEach(el => { el.innerHTML = mathHTML(texOf(el), el.classList.contains("afe-math"), el.dataset.force === "1"); });
     });
   }
@@ -216,7 +216,7 @@
     if (window.katex && typeof window.katex.renderToString === "function") {
       if (force || katexSpent < MATH_BUDGET) {
         const t0 = Date.now();
-        try { return window.katex.renderToString(tex, Object.assign({ displayMode: !!block }, KATEX_OPTS)); } catch (e) {}
+        try { return window.katex.renderToString(tex, Object.assign({ displayMode: !!block }, KATEX_OPTS)); } catch (e) { /* not valid TeX: shown as text below */ }
         finally { katexSpent += Date.now() - t0; if (!katexReset) { katexReset = true; setTimeout(() => { katexSpent = 0; katexReset = false; }, 0); } }
       }
     }
@@ -826,7 +826,7 @@
   /** Count the words of plain text (Intl.Segmenter word segments where the browser has it, so CJK text counts too; else runs of non-space). */
   function countWords(text) {
     text = String(text || "").trim(); if (!text) return 0;
-    try { if (typeof Intl !== "undefined" && Intl.Segmenter) { let n = 0; for (const s of new Intl.Segmenter(undefined, { granularity: "word" }).segment(text)) if (s.isWordLike) n++; return n; } } catch (e) {}
+    try { if (typeof Intl !== "undefined" && Intl.Segmenter) { let n = 0; for (const s of new Intl.Segmenter(undefined, { granularity: "word" }).segment(text)) if (s.isWordLike) n++; return n; } } catch (e) { /* no word segmenter: counted by spaces below */ }
     return text.split(/\s+/).filter(Boolean).length;
   }
   /** Word, character and reading-time counts of Markdown (markup stripped). */
@@ -840,7 +840,7 @@
       u.searchParams.delete("afeblock"); history.replaceState(null, "", u.href);
       pendingBlock = { task: m ? m[1] : null, bid }; // js/tasks/interact.js may already have taken the #task-<id> part
       setTimeout(() => { pendingBlock = null; }, 30000);
-    } catch (e) {}
+    } catch (e) { /* not a readable address: no block to open */ }
   })();
   /* ======================================================================
      WIRING
@@ -959,7 +959,7 @@
   // contenteditable, so a save landing right after the last keystroke re-rendered the drawer / page and closed the pop-up.
   // Focus anywhere inside an editable editor (or one of its open pop-ups) now counts as typing.
   TYPING_TARGETS.push(el => {
-    try { const ae = document.activeElement; if (!ae || !el || !el.contains(ae) || ae === el) return false; const w = ae.closest(".afe-wrap, .ux-rt-wrap"); if (w && !w.classList.contains("afe-ro") && w.querySelector('[contenteditable="true"]')) return true; if (ae.closest(".afe-pop")) return true; } catch (e) {}
+    try { const ae = document.activeElement; if (!ae || !el || !el.contains(ae) || ae === el) return false; const w = ae.closest(".afe-wrap, .ux-rt-wrap"); if (w && !w.classList.contains("afe-ro") && w.querySelector('[contenteditable="true"]')) return true; if (ae.closest(".afe-pop")) return true; } catch (e) { /* this field has no text selection */ }
     return false;
   });
   // before js/tasks/checklist.js's DRAWER_BEFORE entry (pushed later, run first: this wrapper was the outer one)

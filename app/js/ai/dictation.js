@@ -106,7 +106,7 @@
         const l = lang(), first = canLocal(SR) && !(l in dev);
         return first ? probe(l).then(() => begin(l, true)) : begin(l, false);
       },
-      stop() { try { if (mr && mr.state !== "inactive") mr.stop(); else if (rec) rec.stop(); } catch (e) {} return Promise.resolve(); },
+      stop() { try { if (mr && mr.state !== "inactive") mr.stop(); else if (rec) rec.stop(); } catch (e) { /* stopped already */ } return Promise.resolve(); },
     };
     /** Start in the mode pick() gives now (asked: the browser was just asked about on-device recognition). */
     function begin(l, asked) {

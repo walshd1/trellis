@@ -32,7 +32,7 @@
   /** Decode any recording the browser can play and re-encode it as 16 kHz mono 16-bit WAV. */
   async function toWav(blob) {
     const AC = W.AudioContext || W.webkitAudioContext; if (!AC || typeof OfflineAudioContext === "undefined") throw new Error("no audio");
-    const ctx = new AC(); let buf; try { buf = await ctx.decodeAudioData(await blob.arrayBuffer()); } finally { try { ctx.close(); } catch (e) {} }
+    const ctx = new AC(); let buf; try { buf = await ctx.decodeAudioData(await blob.arrayBuffer()); } finally { try { ctx.close(); } catch (e) { /* stopped already */ } }
     const rate = 16000; const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(buf.duration * rate)), rate);
     const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start();
     const pcm = (await off.startRendering()).getChannelData(0);
@@ -103,7 +103,7 @@
     const add = $('[data-act="w9a-rb-add"]', m); if (!add) return; const rb = add.closest(".row-btns");
     rb.insertAdjacentHTML("beforebegin", String(html`<label class="switch w10a-keep"><input type="checkbox" id="w10aKeep" ${vc().keep ? "checked" : ""}><span>${IT("keepRec", "Keep the recording as an attachment")}</span></label>`));
   }
-  try { new MutationObserver(() => keepInject()).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+  try { new MutationObserver(() => keepInject()).observe(document.body, { childList: true, subtree: true }); } catch (e) { /* no page to watch */ }
   /** Attach the recording to the tasks Ramble made (when Keep the recording is on). → the count attached */
   async function attachRec(made, rec) {
     if (typeof uploadFiles !== "function") return 0;

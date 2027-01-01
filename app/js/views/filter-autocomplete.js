@@ -45,7 +45,7 @@
     const caret = el.selectionStart == null ? el.value.length : el.selectionStart;
     const ins = v + (AC.kind === "value" ? "" : " ");
     el.value = el.value.slice(0, AC.from) + ins + el.value.slice(caret);
-    const pos = AC.from + ins.length; try { el.setSelectionRange(pos, pos); } catch (e) {}
+    const pos = AC.from + ins.length; try { el.setSelectionRange(pos, pos); } catch (e) { /* this field has no text selection */ }
     acClose(); el.focus(); el.dispatchEvent(new Event("input", { bubbles: true }));
   }
   const acTarget = el => el && el.matches && el.matches("[data-pj-fq], [data-pj-validate], [data-spv-fq]");

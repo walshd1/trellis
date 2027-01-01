@@ -30,7 +30,7 @@
   }
   window.karmaPenalty = () => { try { return Object.values(karmaLedger()).reduce((a, b) => a + (+b || 0), 0); } catch (e) { return 0; } };
   window.karmaPenaltyNote = () => { const p = window.karmaPenalty(); return ", " + I7("karmaNote", "minus {pts} a day for each task overdue {days}+ days", { pts: KARMA_PTS, days: KARMA_DAYS }) + (p ? " " + I7("karmaSoFar", "(−{n} so far)", { n: p }) : "") + "."; };
-  setInterval(() => { if (S.ready) { try { karmaLedger(); } catch (e) {} } }, 10 * 60000);
+  setInterval(() => { if (S.ready) { try { karmaLedger(); } catch (e) { /* the next tick tries again */ } } }, 10 * 60000);
 
   const FILTER_COLORS = ["#D1453B", "#EB8909", "#E7B008", "#7ECC49", "#299438", "#14AAF5", "#4073FF", "#884DFF", "#AF38EB", "#E05194", "#808080"];
   const filters = () => S.settings.filters || [];
@@ -50,7 +50,7 @@
   const paintFilters = () => {
     $all('#side .nav[data-route^="filter-"]').forEach(b => { const f = filters().find(x => x.id === b.dataset.route.slice(7)); const i = b.querySelector("svg, .ic-glyph, .ic"); if (i) i.style.color = f && f.color ? f.color : ""; });
   };
-  SIDE_AFTER.push(() => { try { paintFilters(); } catch (e) {} });
+  SIDE_AFTER.push(() => { try { paintFilters(); } catch (e) { /* an extra on the page: it works without */ } });
   AFTER.push(m => { if (!m || m.kind !== "savedfilter") return; const f = filters().find(x => x.id === m.fid); const i = $1("#viewHead .pj-ficon, #viewBody .pj-ficon"); if (i) i.style.color = f && f.color ? f.color : ""; });
 
   const st = document.createElement("style");

@@ -26,7 +26,7 @@ function dateField(label, f, t, hint, quick) {
   return html`<label for="d-${f}">${label}</label><div class="${quick ? "d-datecol" : "hstack"}">${quick ? html`<div class="hstack">` : ""}<input id="d-${f}" type="date" class="ctl" data-f="${f}" data-part="date" value="${dPart(t[f])}" ${hint ? html`title="${hint}"` : ""}><input type="time" class="ctl" data-f="${f}" data-part="time" value="${tPart(t[f])}" aria-label="${I7("fieldTime", "{label} time", { label: I7s(label) })}" style="flex:0 1 112px;min-width:96px">${t[f] ? html`<button class="icon-btn sm" data-act="d-clear" data-v="${f}" aria-label="${I7("clearField", "Clear {label}", { label: I7s(label) })}">${icH("x")}</button>` : ""}</div>${quick ? html`${qdateChips(f, t)}</div>` : ""}`;
 }
 /* i18n with English fallback (strings are listed for the i18n owner; missing keys fall back here) */
-const DT = (k, fb, v) => { let r = null; try { const tf = /** @type {any} */ (globalThis).t; if (typeof tf === "function") r = tf(k, v); else r = I18n.t(k, v); } catch (e) {} return r && r !== k ? r : String(fb || k).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); };
+const DT = (k, fb, v) => { let r = null; try { const tf = /** @type {any} */ (globalThis).t; if (typeof tf === "function") r = tf(k, v); else r = I18n.t(k, v); } catch (e) { /* no translation yet: the English below */ } return r && r !== k ? r : String(fb || k).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); };
 /* Mindwtr-style quick date picks beside date fields */
 const QDATES = [["today", "drawer.q.today", "Today"], ["tomorrow", "drawer.q.tomorrow", "Tomorrow"], ["d2", "drawer.q.plus2", "+2 days"], ["d3", "drawer.q.plus3", "+3 days"], ["week", "drawer.q.nextWeek", "Next week"], ["month", "drawer.q.nextMonth", "Next month"], ["clear", "drawer.q.clear", "Clear"]];
 /** The value a quick-date chip k (today, tomorrow, d2, d3, week, month) sets, keeping the time of cur; null for other keys. */
@@ -42,7 +42,7 @@ function qdateChips(f, t) {
 /* Collapsible editor groups (Basic, Scheduling, Organization, Details); open state remembered on this device */
 const DSEC_KEY = "trellis.drawer.sections";
 /** The drawer's open / closed sections ({key: bool}), read once from localStorage into S.ui.dsec. */
-function dsecState() { if (S.ui.dsec) return S.ui.dsec; let v = {}; try { v = SafeJSON.or(localStorage.getItem(DSEC_KEY), {}) || {}; } catch (e) {} return (S.ui.dsec = v); }
+function dsecState() { if (S.ui.dsec) return S.ui.dsec; let v = {}; try { v = SafeJSON.or(localStorage.getItem(DSEC_KEY), {}) || {}; } catch (e) { /* storage blocked: the default */ } return (S.ui.dsec = v); }
 function dsecOpen(key, filled) { const st = dsecState(); return key in st ? !!st[key] : (key === "basic" || key === "details" || !!filled); }
 /** The one-line summary of a closed drawer section (dates for scheduling, repeat and reminders, project and tags, counts…). */
 function dsecSummary(key, t) {
@@ -501,7 +501,7 @@ DRAWER_H["act-open"] = (el, e) => { S.ui.actOpen = !el.parentElement.open; };
 /* -- editor groups, quick dates, copy actions, completion time -- */
 DRAWER_H["d-sec"] = (el, e, c) => {
   const st = dsecState(); const sec = el.closest(".dsec"); const open = sec ? sec.classList.contains("open") : false;
-  st[c.v] = !open; try { localStorage.setItem(DSEC_KEY, JSON.stringify(st)); } catch (err) {}
+  st[c.v] = !open; try { localStorage.setItem(DSEC_KEY, JSON.stringify(st)); } catch (err) { /* storage full or blocked: it holds until the page closes */ }
   renderDrawer();
   if (!open) { const n = $(`#drawer .dsec[data-dsec="${c.v}"]`); if (n && n.scrollIntoView) n.scrollIntoView({ block: "nearest" }); }
 };

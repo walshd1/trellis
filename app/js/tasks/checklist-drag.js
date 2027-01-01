@@ -69,7 +69,7 @@
     const el = document.elementFromPoint(e.clientX, e.clientY); const over = el && el.closest && el.closest("#drawer .steps > .step[data-w6u-sid]");
     clearStepOver(); sd.row.classList.add("w6u-step-drag");
     if (!over || over === sd.row) { sd.over = null; if (sd.moving) e.preventDefault(); return; }
-    sd.moving = true; e.preventDefault(); try { const s = getSelection(); if (s && s.removeAllRanges) s.removeAllRanges(); } catch (err) {}
+    sd.moving = true; e.preventDefault(); try { const s = getSelection(); if (s && s.removeAllRanges) s.removeAllRanges(); } catch (err) { /* this field has no text selection */ }
     const from = stepIdx(sd.sid), to = stepIdx(over.dataset.w6uSid); sd.over = over; sd.after = to > from;
     over.classList.add(sd.after ? "w6u-step-after" : "w6u-step-before");
   }, true);

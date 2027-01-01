@@ -42,7 +42,8 @@
     if (m) { const ta = $("#w9aRbTx"); if (ta) RB.transcript = ta.value; m.innerHTML = rambleHTML(); return; }
     openModal(rambleHTML()); const mm = $("#modalWrap .modal"); if (mm) mm.classList.add("w9a-rb");
   }
-  const rbStopTracks = () => { try { (RB.stream && RB.stream.getTracks() || []).forEach(x => x.stop()); } catch (e) {} RB.stream = null; clearInterval(RB.tick); RB.tick = null; };
+  /** Stop the microphone tracks of the recording, so the browser's recording sign goes away. */
+  const rbStopTracks = () => { try { (RB.stream && RB.stream.getTracks() || []).forEach(x => x.stop()); } catch (e) { /* stopped already */ } RB.stream = null; clearInterval(RB.tick); RB.tick = null; };
   function openRamble() { RB.state = "idle"; RB.transcript = ""; RB.items = null; RB.error = ""; rbRender(); }
   /** Start recording (asks for the microphone; stops by itself after MAX_SEC). */
   async function rbStart() {
@@ -58,7 +59,7 @@
     rbRender();
   }
   /** Stop recording and move on to transcribing. */
-  function rbStop() { if (!RB.rec || RB.state !== "recording") return; RB.state = "transcribing"; rbRender(); try { RB.rec.requestData && RB.rec.requestData(); } catch (e) {} try { RB.rec.stop(); } catch (e) { rbAfterStop(); } }
+  function rbStop() { if (!RB.rec || RB.state !== "recording") return; RB.state = "transcribing"; rbRender(); try { RB.rec.requestData && RB.rec.requestData(); } catch (e) { /* the browser does not have this */ } try { RB.rec.stop(); } catch (e) { rbAfterStop(); } }
   /** Transcribe the recording (AFA.transcribe) into the editable transcript. */
   async function rbAfterStop() {
     const type = (RB.rec && RB.rec.mimeType) || "audio/webm"; rbStopTracks();
@@ -99,7 +100,7 @@
   ACT["w9a-ramble"] = () => { if (!rambleOK()) { toast(IT("rbOff", "Ramble needs an OpenAI-compatible AI provider with speech to text (Settings → AI) and a microphone.")); return; } openRamble(); };
   ACT["w9a-rb-start"] = () => rbStart();
   ACT["w9a-rb-stop"] = () => rbStop();
-  ACT["w9a-rb-cancel"] = () => { RB.state = "cancelled"; try { RB.rec && RB.rec.stop(); } catch (e) {} rbStopTracks(); RB.state = "idle"; RB.chunks = []; rbRender(); };
+  ACT["w9a-rb-cancel"] = () => { RB.state = "cancelled"; try { RB.rec && RB.rec.stop(); } catch (e) { /* stopped already */ } rbStopTracks(); RB.state = "idle"; RB.chunks = []; rbRender(); };
   ACT["w9a-rb-reset"] = () => { RB.state = "idle"; RB.items = null; RB.transcript = ""; RB.error = ""; rbRender(); };
   ACT["w9a-rb-extract"] = () => rbExtract();
   ACT["w9a-rb-add"] = () => rbAdd();

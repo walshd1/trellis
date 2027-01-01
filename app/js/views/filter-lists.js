@@ -16,7 +16,7 @@
   /** One group per query part, each listing the matching tasks (narrowed by the view's own filter when it compiles). */
   function partsHTML(parts, key, viewFilter) {
     let pool = Object.values(S.tasks).filter(t => !t.deletedAt);
-    if (viewFilter) { try { const vf = compileFilter(viewFilter); if (!(vf.errors || []).length) pool = pool.filter(vf.test); } catch (e) {} }
+    if (viewFilter) { try { const vf = compileFilter(viewFilter); if (!(vf.errors || []).length) pool = pool.filter(vf.test); } catch (e) { /* the filter does not compile: not narrowed */ } }
     return parts.map((p, i) => groupHTML(`<span class="mono">${esc(p.query)}</span>`, pool.filter(p.test).sort(byDefault), { key: `${key}-${i}`, always: true, emptyText: esc(TT("partEmpty", "Nothing matches this part.")), rowOpts: { showStatus: true } })).join("");
   }
   Layers.add("body:savedfilter", (a, inner) => {

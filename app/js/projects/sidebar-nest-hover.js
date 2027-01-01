@@ -26,7 +26,7 @@
           const why = v === "on" ? IT("tpDefOn", "On by default (your setting).") : v === "off" ? IT("tpDefOff", "Off by default (your setting).") : things ? IT("tpDefThings", "On by default because you use the Things keys.") : IT("tpDefMw", "Off by default (Mindwtr); on by default with the Things keys.");
           lab.insertAdjacentHTML("afterend", `<p class="muted w7u-small w7u-tpdef">${esc(why)} <button type="button" class="linkbtn w7u-link" data-act="w7u-tp-set">${esc(IT("tpChange", "Change the default"))}</button></p>`);
         }
-      } catch (e) {}
+      } catch (e) { /* an extra on the page: it works without */ }
       return r;
     });
   }
@@ -36,7 +36,7 @@
      a fixed delay, which missed it on a slow machine (wave7-ui W7U-11). */
   ACT["w7u-tp-set"] = () => {
     closeModal(); go("settings/general");
-    let n = 0; const tryFocus = () => { if (S.route !== "settings/general") return; const s = $1('#viewBody select[data-k="toProjExpand"]'); if (s) { try { s.scrollIntoView({ block: "center" }); } catch (e) {} s.focus(); } else if (++n < 50) setTimeout(tryFocus, 100); };
+    let n = 0; const tryFocus = () => { if (S.route !== "settings/general") return; const s = $1('#viewBody select[data-k="toProjExpand"]'); if (s) { try { s.scrollIntoView({ block: "center" }); } catch (e) { /* scrolling or focus is a convenience */ } s.focus(); } else if (++n < 50) setTimeout(tryFocus, 100); };
     Lazy.load("w5u-lists").then(() => setTimeout(tryFocus, 50));
   };
 

@@ -13,7 +13,7 @@
   /* ======================================================================
      SUMMARY AS A SMART LIST (TickTick)
      ====================================================================== */
-  try { if (!SMART_NAV_ALL.includes("summary")) { SMART_NAV_ALL.push("summary"); SMART_NAV_DEFAULT.push("summary"); } } catch (e) {}
+  try { if (!SMART_NAV_ALL.includes("summary")) { SMART_NAV_ALL.push("summary"); SMART_NAV_DEFAULT.push("summary"); } } catch (e) { /* the list is not there */ }
 
   /* ======================================================================
      QUICK OPEN: PROJECTS, TAGS AND PERSPECTIVES ONLY (OmniFocus, Ctrl/Cmd+O)

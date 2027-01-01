@@ -107,7 +107,7 @@
   async function unsplashServer() {
     const srv = await server(); if (!srv) return null;
     if (UN.base === srv.base && UN.ok !== null) return UN.ok ? srv : null;
-    if (!UN.pending) UN.pending = (async () => { try { const j = await api("/v1/unsplash"); UN.ok = !!(j && j.available); } catch (e) { UN.ok = false; } UN.base = srv.base; UN.pending = null; try { if (window.W7D && W7D.reUns) W7D.reUns(); } catch (e) {} })();
+    if (!UN.pending) UN.pending = (async () => { try { const j = await api("/v1/unsplash"); UN.ok = !!(j && j.available); } catch (e) { UN.ok = false; } UN.base = srv.base; UN.pending = null; try { if (window.W7D && W7D.reUns) W7D.reUns(); } catch (e) { /* an extra on the page: it works without */ } })();
     await UN.pending; return UN.ok ? srv : null;
   }
   W.unsplashServer = unsplashServer;

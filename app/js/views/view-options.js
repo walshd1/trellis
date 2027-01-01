@@ -109,7 +109,7 @@
         if (e.button !== 0) return;
         const resize = !!e.target.closest("[data-tlrs]"); const id = bar.dataset.tlbar;
         const x0 = e.clientX, left0 = parseFloat(bar.style.left), w0 = parseFloat(bar.style.width); let days = 0, moved = false;
-        S.dragging = true; bar.classList.add("dragging"); try { bar.setPointerCapture(e.pointerId); } catch (err) {}
+        S.dragging = true; bar.classList.add("dragging"); try { bar.setPointerCapture(e.pointerId); } catch (err) { /* the pointer is gone already */ }
         const mv = ev => { const dx = ev.clientX - x0; if (Math.abs(dx) > 3) moved = true; days = Math.round(dx / DW); if (resize) { days = Math.max(days, -Math.round(w0 / DW) + 1); bar.style.width = w0 + days * DW + "px"; } else bar.style.left = left0 + days * DW + "px"; };
         // Escape cancels the drag or resize in progress: the bar goes back and nothing is saved (Mindwtr).
         const esc0 = ev => { if (ev.key !== "Escape") return; ev.preventDefault(); ev.stopImmediatePropagation(); bar.style.left = left0 + "px"; bar.style.width = w0 + "px"; days = 0; moved = false; cancelled = true; up(); };
@@ -117,7 +117,7 @@
         window.addEventListener("keydown", esc0, true);
         const up = () => {
           bar.removeEventListener("pointermove", mv); bar.removeEventListener("pointerup", up); bar.removeEventListener("pointercancel", up); window.removeEventListener("keydown", esc0, true);
-          try { bar.releasePointerCapture(e.pointerId); } catch (err) {}
+          try { bar.releasePointerCapture(e.pointerId); } catch (err) { /* the pointer is gone already */ }
           S.dragging = false; bar.classList.remove("dragging");
           if (cancelled) return;
           if (!moved) { openDrawer(id); return; }
@@ -182,11 +182,11 @@
     const f = filterState("search");
     // Search leaves completed items out unless the query asks for them; Include Done / Archived adds the matching ones (Mindwtr).
     if ((f.incDone || f.incArch) && q) {
-      let test = null; try { test = compileSearchQuery(q).test; } catch (e) {}
+      let test = null; try { test = compileSearchQuery(q).test; } catch (e) { /* not a query: matched as words below */ }
       const have = new Set(list.map(t => t.id)); const w = q.toLowerCase();
       all().filter(t => !have.has(t.id) && ((f.incDone && t.status === "done") || (f.incArch && t.status === "archived"))).forEach(t => {
         const live = Object.assign({}, t, { status: "next", completedAt: null, archivedAt: null });
-        let hit = false; try { hit = test ? !!test(live) : false; } catch (e) {}
+        let hit = false; try { hit = test ? !!test(live) : false; } catch (e) { /* not a query: matched as words below */ }
         if (!hit && !test) hit = (t.title + " " + (t.notes || "")).toLowerCase().includes(w);
         if (hit) { list.push(t); have.add(t.id); }
       });
@@ -413,7 +413,7 @@
   });
   ACT["sdsec-proj"] = el => { const p = S.projects[el.dataset.id]; if (!p || (p.somedaySection || "") === (el.value || "")) return; p.somedaySection = el.value || null; saveProject(p); };
   /* Folded groups are remembered per device (Mindwtr: each list remembers its folds). */
-  try { const ex = lpGet("expanded", null); if (ex && typeof ex === "object") Object.assign(S.ui.expanded, ex); } catch (e) {}
+  try { const ex = lpGet("expanded", null); if (ex && typeof ex === "object") Object.assign(S.ui.expanded, ex); } catch (e) { /* storage blocked: the default */ }
   if (ACT.twist) Layers.add("act:twist", (args, inner) => { const r = inner(args); const keep = {}; Object.entries(S.ui.expanded).forEach(([k, v]) => { if (!/^p-/.test(k)) keep[k] = v; }); lpSet("expanded", keep); return r; });
   /* Archived project → Trash (History → Completed projects). */
   ACT["hist-ptrash"] = (el, e, c) => { if (e) e.stopPropagation(); w13b().then(W => W.delProject(c.id)); };

@@ -513,7 +513,7 @@ const Zettel = (() => {
         const viaAlias = !byOld.get(s) && !byOld.get(first) && !byName.get(s.toLowerCase()) && !byTitle.get(s.toLowerCase()) ? byAlias.get(s.toLowerCase()) : null;
         const q = byOld.get(s) || byOld.get(first) || byName.get(s.toLowerCase()) || byTitle.get(s.toLowerCase()) || viaAlias || null;
         if (!q) return all0; const byId = q.old && (s === q.old || s.startsWith(q.old + " ")); const label = String(alias || (byId ? s.slice(q.old.length).trim() : viaAlias ? s : q.title)).replace(/[[\]|\n]/g, "").trim(); return label ? `[[${q.id} ${label}${frag}]]` : `[[${q.id}${frag}]]`;
-      }).replace(/(?<!!)\[(?<!(?<!!)\[[^\]\n]*?\[)([^\]\n]+)\]\(((?:[^)\s\]]|\](?!\())+\.md)\)/gi, (all0, t, u) => { if (/^[a-z]+:/i.test(u)) return all0; let k = u; try { k = decodeURIComponent(u); } catch (e) {} const q = byName.get(k.split("/").pop().replace(/\.md$/i, "").toLowerCase()); return q ? `[[${q.id} ${t.replace(/[[\]|\n]/g, "")}]]` : all0; });
+      }).replace(/(?<!!)\[(?<!(?<!!)\[[^\]\n]*?\[)([^\]\n]+)\]\(((?:[^)\s\]]|\](?!\())+\.md)\)/gi, (all0, t, u) => { if (/^[a-z]+:/i.test(u)) return all0; let k = u; try { k = decodeURIComponent(u); } catch (e) { /* not a readable address: left as it is */ } const q = byName.get(k.split("/").pop().replace(/\.md$/i, "").toLowerCase()); return q ? `[[${q.id} ${t.replace(/[[\]|\n]/g, "")}]]` : all0; });
     });
     // Folgezettel origin: branch-of / follows name an ID of this batch (possibly renumbered) or a note already in the box
     made.forEach(m => { if (!m.up) return; const q = byOld.get(m.up); m.upId = q ? q.id : taken.has(m.up) ? m.up : ""; if (m.upId === m.id) m.upId = ""; });

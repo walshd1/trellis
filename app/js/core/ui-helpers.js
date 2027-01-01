@@ -109,7 +109,7 @@ const LP_KEY = "trellis-layout-v1";
 const LP = (() => { try { return SafeJSON.or(localStorage.getItem(LP_KEY), {}) || {}; } catch (e) { return {}; } })();
 function lpGet(k, def) { const v = LP[k]; return v === undefined ? def : v; }
 /** Set (or, for null / undefined, remove) a per-device list preference k and save them all in localStorage. */
-function lpSet(k, v) { if (v === undefined || v === null) delete LP[k]; else LP[k] = v; try { localStorage.setItem(LP_KEY, JSON.stringify(LP)); } catch (e) {} }
+function lpSet(k, v) { if (v === undefined || v === null) delete LP[k]; else LP[k] = v; try { localStorage.setItem(LP_KEY, JSON.stringify(LP)); } catch (e) { /* storage full or blocked: it holds until the page closes */ } }
 /** Mouse or trackpad: rows can be dragged onto sidebar projects and contexts (touch keeps long-press and swipe). */
 const finePointer = () => typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches;
 const isPhone = () => typeof matchMedia === "function" && matchMedia("(max-width: 700px)").matches;

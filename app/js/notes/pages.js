@@ -62,7 +62,7 @@ const AppflowyPages = (() => {
   function put(p, soon) { ensureMap(); touch(p); Store.place("pages", p); if (soon) { persistSoon(); if (typeof renderSide === "function") sideSoon(); } else { if (w9p()) PagesStore.save(p); persistNow(); } return p; }
   /** A page changed together with another one (a trashed child, a re-ordered sibling): written now through the Store. */
   const putAlso = k => { if (w9p()) PagesStore.save(k); };
-  const sideSoon = (() => { let t = null; return () => { clearTimeout(t); t = setTimeout(() => { try { renderSide(); } catch (e) {} }, 250); }; })();
+  const sideSoon = (() => { let t = null; return () => { clearTimeout(t); t = setTimeout(() => { try { renderSide(); } catch (e) { /* not drawn yet: the next redraw has it */ } }, 250); }; })();
 
   /** Create a page (title, body, parent, icon, …) at the end of its siblings, stamped and saved. @returns {object} the page */
   function create(f = {}) {
@@ -153,7 +153,7 @@ const AppflowyPages = (() => {
     return n;
   });
   // Unsaved page edits are written when the page is hidden or closed (js/core/flush-pending-writes.js then flushes the storage backend).
-  const flushPending = () => { if (saveTimer) { persistNow(); try { const st = typeof TrellisStorage !== "undefined" && TrellisStorage.current; if (st && st.flush) st.flush(); } catch (e) {} } };
+  const flushPending = () => { if (saveTimer) { persistNow(); try { const st = typeof TrellisStorage !== "undefined" && TrellisStorage.current; if (st && st.flush) st.flush(); } catch (e) { /* flush-pending-writes.js flushes next and reports it */ } } };
   window.addEventListener("pagehide", flushPending, true);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushPending(); }, true);
 
@@ -286,7 +286,7 @@ const AppflowyPages = (() => {
     if (!m) return;
     const v = W._v; // js/notes/pages-view.js: no page body (and no editor) is on screen before it ran
     if (v) {
-      if (m.kind === "afp-page" || m.kind === "afp-task") { try { v.bindEmbeds(); } catch (e) {} }
+      if (m.kind === "afp-page" || m.kind === "afp-task") { try { v.bindEmbeds(); } catch (e) { /* an extra on the page: it works without */ } }
       if (m.kind === "afp-page") v.mountSlots(m.pageId);
       else if (m.kind === "afp-task") v.mountSlots("t:" + m.taskId);
       else if (W.editors.size) v.mountSlots("__none__");
@@ -423,7 +423,7 @@ const AppflowyPages = (() => {
   });
   // Drag pages in the sidebar: top / bottom third of a row = before / after it; the middle = inside it.
   let dragId = null;
-  document.addEventListener("dragstart", e => { const el = e.target && e.target.closest && e.target.closest("[data-afp-drag]"); if (!el) return; dragId = el.dataset.afpDrag; try { e.dataTransfer.setData("text/plain", "afp:" + dragId); e.dataTransfer.effectAllowed = "move"; } catch (x) {} e.stopPropagation(); }, true);
+  document.addEventListener("dragstart", e => { const el = e.target && e.target.closest && e.target.closest("[data-afp-drag]"); if (!el) return; dragId = el.dataset.afpDrag; try { e.dataTransfer.setData("text/plain", "afp:" + dragId); e.dataTransfer.effectAllowed = "move"; } catch (x) { /* the drag data is read-only here */ } e.stopPropagation(); }, true);
   /** Remove the before / inside / after drop markers from the page tree. */
   const clearDropMarks = () => $qa(".afp-drop-before,.afp-drop-after,.afp-drop-inside").forEach(x => x.classList.remove("afp-drop-before", "afp-drop-after", "afp-drop-inside"));
   /** Where a drag is over a page in the tree: before, inside or after it. */

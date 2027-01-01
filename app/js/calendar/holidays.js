@@ -43,7 +43,7 @@
     const out = {}; const OX = OrgX; const C = OX && OX.COUNTRIES && OX.COUNTRIES[country];
     if (C) {
       const names = HN[country] || [];
-      C.rules.forEach(([fn, , from], i) => { if (from && year < from) return; try { const d = OX.ymd(fn(year)); out[d] = names[i] ? holName(names[i]) : IT("holiday", "Holiday"); } catch (e) {} });
+      C.rules.forEach(([fn, , from], i) => { if (from && year < from) return; try { const d = OX.ymd(fn(year)); out[d] = names[i] ? holName(names[i]) : IT("holiday", "Holiday"); } catch (e) { /* a rule that fails for this year: that holiday is left out */ } });
       const direct = Object.assign({}, out); const all = OX.holidays(country, year);
       all.forEach(d => {
         if (out[d]) return; let near = null;

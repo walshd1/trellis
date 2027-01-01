@@ -63,7 +63,7 @@ function pomoRun(mode) {
   POMO.mode = mode; POMO.over = false; POMO.base = 0; POMO.running = true; POMO.startedAt = Date.now(); POMO.remaining = null;
   if (mode === "work") POMO.sessionStart = Date.now();
   POMO.endsAt = Date.now() + pomoLen() * 1000;
-  try { if (navigator.wakeLock) navigator.wakeLock.request("screen").then(l => { wakeLock = l; }, () => {}); } catch (e) {}
+  try { if (navigator.wakeLock) navigator.wakeLock.request("screen").then(l => { wakeLock = l; }, () => {}); } catch (e) { /* no wake lock: the screen may turn off */ }
   pomoTrack(mode === "work");
 }
 /** End the current phase (skipped: the user skipped it), between Hooks "pomo:finish" / "pomo:finished" ({skipped}). */
@@ -93,7 +93,7 @@ function pomoFinishNow(skipped) {
   }
   if (S.route === "focus") renderBody();
 }
-function releaseWake() { try { if (wakeLock) wakeLock.release(); } catch (e) {} wakeLock = null; }
+function releaseWake() { try { if (wakeLock) wakeLock.release(); } catch (e) { /* no wake lock: the screen may turn off */ } wakeLock = null; }
 /** The focus timer's tick: update the time shown and end the phase when it runs out. */
 function pomoTick() {
   if (!POMO.running) return;
@@ -355,7 +355,7 @@ AFTER.push(m => {
     const clearMarks = () => $$(".kcard.drop-before,.kcard.drop-after,[data-board-col].drop").forEach(x => x.classList.remove("drop-before", "drop-after", "drop"));
     const slot = (body, y) => { const cards = $$("[data-board-card]", body).filter(x => x.dataset.boardCard !== dragId); let i = 0; for (const c of cards) { const r = c.getBoundingClientRect(); if (y > r.top + r.height / 2) i++; else break; } return { i, cards }; };
     $$("[data-board-card]").forEach(c => {
-      c.addEventListener("dragstart", e => { dragId = c.dataset.boardCard; S.dragging = true; try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dragId); } catch (err) {} c.classList.add("dragging"); });
+      c.addEventListener("dragstart", e => { dragId = c.dataset.boardCard; S.dragging = true; try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dragId); } catch (err) { /* the drag data is read-only here */ } c.classList.add("dragging"); });
       c.addEventListener("dragend", () => { dragId = null; clearMarks(); c.classList.remove("dragging"); if (S.dragging) { S.dragging = false; scheduleRender(); } });
     });
     $$("[data-board-col]").forEach(col => {

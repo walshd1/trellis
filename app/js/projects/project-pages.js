@@ -71,7 +71,7 @@
   const projectsReorder = lzCall("projectsReorder"), sectionsReorder = lzCall("sectionsReorder"), listReorder = lzCall("listReorder"), kanbanMove = lzCall("kanbanMove");
 
   /* ---------- small helpers ---------- */
-  const PT = (k, fb, v) => { let r = null; try { if (typeof t === "function") r = t(k, v); else if (typeof I18n !== "undefined") r = I18n.t(k, v); } catch (e) {} return r && r !== k ? r : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); };
+  const PT = (k, fb, v) => { let r = null; try { if (typeof t === "function") r = t(k, v); else if (typeof I18n !== "undefined") r = I18n.t(k, v); } catch (e) { /* no translation yet: the English below */ } return r && r !== k ? r : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); };
   const projTags = p => (Array.isArray(p.tags) ? p.tags : []);
   /** done/total over a project's actionable tasks (reference items excluded). */
   function projProgress(p) {

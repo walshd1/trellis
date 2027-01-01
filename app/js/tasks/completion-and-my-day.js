@@ -10,7 +10,7 @@
   /* Completion sound (Microsoft To Do). */
   function doneSound() {
     W.sounds++;
-    try { const AC2 = window.AudioContext || window.webkitAudioContext; const ac = (typeof AC !== "undefined" && AC) || (NOISE.ctx = NOISE.ctx || (AC2 ? new AC2() : null)); if (!ac) return; const t0 = ac.currentTime; const pitch = typeof w5uDonePitch === "function" ? w5uDonePitch() : 1; [[660, 0], [990, 0.09]].forEach(([f, dt]) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = "triangle"; o.frequency.value = f * pitch; g.gain.setValueAtTime(0.0001, t0 + dt); g.gain.exponentialRampToValueAtTime(0.18, t0 + dt + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.25); o.connect(g); g.connect(ac.destination); o.start(t0 + dt); o.stop(t0 + dt + 0.3); }); } catch (e) {}
+    try { const AC2 = window.AudioContext || window.webkitAudioContext; const ac = (typeof AC !== "undefined" && AC) || (NOISE.ctx = NOISE.ctx || (AC2 ? new AC2() : null)); if (!ac) return; const t0 = ac.currentTime; const pitch = typeof w5uDonePitch === "function" ? w5uDonePitch() : 1; [[660, 0], [990, 0.09]].forEach(([f, dt]) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = "triangle"; o.frequency.value = f * pitch; g.gain.setValueAtTime(0.0001, t0 + dt); g.gain.exponentialRampToValueAtTime(0.18, t0 + dt + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.25); o.connect(g); g.connect(ac.destination); o.start(t0 + dt); o.stop(t0 + dt + 0.3); }); } catch (e) { /* no sound here */ }
   }
   COMPLETE_HOOKS.push(() => { if (S.settings.completeSound) doneSound(); });
 

@@ -18,9 +18,10 @@
      count: those plug-ins stop until they are reviewed and allowed again, and Settings says why. */
   const PLG_OK = "w5b-plg-ok-v1", PLG_OK2 = "w5b-plg-ok-v2";
   const okMap = () => { try { return SafeJSON.or(localStorage.getItem(PLG_OK), {}) || {}; } catch (e) { return {}; } }; // legacy (FNV): read only, to explain
-  const okSave = m => { try { if (Object.keys(m).length) localStorage.setItem(PLG_OK, JSON.stringify(m)); else localStorage.removeItem(PLG_OK); } catch (e) {} };
+  /** Write the old (FNV) approvals back without the ones that were replaced; an empty map removes the key. */
+  const okSave = m => { try { if (Object.keys(m).length) localStorage.setItem(PLG_OK, JSON.stringify(m)); else localStorage.removeItem(PLG_OK); } catch (e) { /* storage blocked: nothing was kept */ } };
   const ok2Map = () => { try { const m = SafeJSON.or(localStorage.getItem(PLG_OK2), {}) || {}; return m && typeof m === "object" ? m : {}; } catch (e) { return {}; } };
-  const ok2Save = m => { try { localStorage.setItem(PLG_OK2, JSON.stringify(m)); } catch (e) {} };
+  const ok2Save = m => { try { localStorage.setItem(PLG_OK2, JSON.stringify(m)); } catch (e) { /* storage full or blocked: the plug-in is asked about again */ } };
   const shaMem = new Map(); // code → SHA-256 hex (computed on this device)
   const PLG_MAX_REVIEW = 200000;
   /** SHA-256 of plug-in code, from the cache; null while it is being computed (then the plug-ins are re-checked). */
@@ -52,7 +53,7 @@
   W.lineDiff = lineDiff; W.shaOf = shaOf;
   const RT = (k, fb, v) => (window.TrellisSafe && TrellisSafe.t ? TrellisSafe.t(k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
   /* a once-per-session note when approvals from before the SHA-256 check exist for plug-ins that are still shared */
-  setTimeout(() => { try { const legacy = okMap(); const ok2 = ok2Map(); const stale = shared().filter(p => legacy[p.id] && !ok2[p.id]); if (stale.length && !W.plgLegacyToast && typeof toast === "function") { W.plgLegacyToast = true; toast(RT("plgReapprove", "Shared plug-ins now need one new approval on this device (a stronger code check). Settings → Integrations → Plug-in sharing: {names}", { names: stale.map(p => p.name).join(", ").slice(0, 120) })); } } catch (e) {} }, 2500);
+  setTimeout(() => { try { const legacy = okMap(); const ok2 = ok2Map(); const stale = shared().filter(p => legacy[p.id] && !ok2[p.id]); if (stale.length && !W.plgLegacyToast && typeof toast === "function") { W.plgLegacyToast = true; toast(RT("plgReapprove", "Shared plug-ins now need one new approval on this device (a stronger code check). Settings → Integrations → Plug-in sharing: {names}", { names: stale.map(p => p.name).join(", ").slice(0, 120) })); } } catch (e) { /* only a note: Settings says it too */ } }, 2500);
   const BOOTX = `(function(){var n=0,p={};addEventListener("message",function(e){if(e.source!==parent)return;var d=e.data||{};if(d.oxReply&&p[d.oxReply]){var q=p[d.oxReply];delete p[d.oxReply];d.error?q.j(new Error(d.error)):q.r(d.result);}});function c(m,a){return new Promise(function(r,j){var id="x"+(++n);p[id]={r:r,j:j};parent.postMessage({oxCall:m,id:id,args:a},"*");});}
 var t=window.trellis;t.projects.add=function(f){return c("projects.add",[f])};t.projects.update=function(id,f){return c("projects.update",[id,f])};t.projects.complete=function(id){return c("projects.complete",[id])};
 t.tags={list:function(){return c("tags.list",[])},rename:function(a,b){return c("tags.rename",[a,b])}};
@@ -122,7 +123,7 @@ t.ui={alert:function(a,b){return c("ui.alert",[a,b])},confirm:function(a,b){retu
   W.API_X = API_X;
   let plgSig = null;
   /** Restart plug-ins when the shared plug-ins' code changes (compared by the code itself, not the synced hash). */
-  const plgWatch = () => { const sig = J(shared().map(p => [p.id, p.code])); /* rtc: the code itself, not the synced hash */ if (sig !== plgSig) { plgSig = sig; if (window.OrgPlugins && window.OrgPlugins.sync) try { window.OrgPlugins.sync(); } catch (e) {} } };
+  const plgWatch = () => { const sig = J(shared().map(p => [p.id, p.code])); /* rtc: the code itself, not the synced hash */ if (sig !== plgSig) { plgSig = sig; if (window.OrgPlugins && window.OrgPlugins.sync) try { window.OrgPlugins.sync(); } catch (e) { /* the plug-ins are looked at again at the next change */ } } };
   ACT["w5b-plg-share"] = async el => {
     const p = localPlugins().find(x => x.id === el.dataset.v); if (!p) return;
     if (ui().plgShare !== p.id) { ui().plgShare = p.id; refresh(); return; }

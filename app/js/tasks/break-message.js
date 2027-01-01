@@ -16,7 +16,7 @@
   W.fillBreak = (msg, dur) => String(msg || "").split(DUR).join(dur == null ? workedText() : dur);
   Pipes.add("break:msg", (msg, hm) => (msg.includes(DUR) ? W.fillBreak(msg, hm) : msg)); // the notification text (js/tasks/break-and-done-sounds.js spBreakAlertFx)
   ALERT_AFTER.push(() => {
-    try { $$(".alert.sp-break .w5u-brkmsg").forEach(m => { const raw = ((S.settings.sp || {}).breakMsg || "").trim(); if (raw.includes(DUR)) m.textContent = W.fillBreak(raw); }); } catch (e) {}
+    try { $$(".alert.sp-break .w5u-brkmsg").forEach(m => { const raw = ((S.settings.sp || {}).breakMsg || "").trim(); if (raw.includes(DUR)) m.textContent = W.fillBreak(raw); }); } catch (e) { /* an extra on the page: it works without */ }
   });
   Pipes.add("sp:settings", h => {
     const i = h.indexOf('data-k="sp.breakMsg"'); if (i < 0) return h; const j = h.indexOf("</label>", i); if (j < 0) return h;

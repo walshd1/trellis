@@ -8,7 +8,7 @@
 (() => {
   const TT = LXP("tt.");
   /** @type {any} open namespace: other code adds members (window.TTX is any in app/types/globals.d.ts) */ const W = window.TTX = { opened: [], printed: 0, sounds: 0 }; // test hooks
-  const openUrl = url => { W.opened.push(url); if (!W.noNav) { try { window.open(url, "_blank"); } catch (e) {} } };
+  const openUrl = url => { W.opened.push(url); if (!W.noNav) { try { window.open(url, "_blank"); } catch (e) { /* the browser refused the window */ } } };
   const dayKey = t => (t.due ? dateOf(t.due) : t.planned ? dateOf(t.planned) : null);
   const weekStart = () => calWeekStart();
   const endOfWeek = d => { const dow = parseYmd(d).getDay(); return addDays(d, 6 - ((dow - weekStart() + 7) % 7)); };

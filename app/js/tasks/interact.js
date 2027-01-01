@@ -10,7 +10,7 @@
 "use strict";
 (() => {
   /** A string of this file's own catalogue keys (interact.*, qa.*, …) with {name} values filled, through t() or I18n.t; the fallback text (or the key) when the key is missing. */
-  const IT = (k, fb, v) => { let r = null; try { if (typeof t === "function") r = t(k, v); else if (typeof I18n !== "undefined") r = I18n.t(k, v); } catch (e) {} return r && r !== k ? r : String(fb || k).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); };
+  const IT = (k, fb, v) => { let r = null; try { if (typeof t === "function") r = t(k, v); else if (typeof I18n !== "undefined") r = I18n.t(k, v); } catch (e) { /* no translation yet: the English below */ } return r && r !== k ? r : String(fb || k).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); };
   const isTyping = el => !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
   const modalOpen = () => { const mw = $("#modalWrap"); return mw && !mw.hidden; };
   /** Copy text to the clipboard and toast msg (copyText where it is loaded, else the Clipboard API; a refusal is ignored). */
@@ -28,7 +28,7 @@
     pendingTask = TrellisInbound.id(m[1]); // inbound boundary (lib/inbound.js): never __proto__ / constructor / prototype
     const back = S.route && !TASK_RE.test(S.route) ? S.route : "";
     try { history.replaceState(null, "", String(location.href).split("#")[0] + (back ? "#" + back : "")); }
-    catch (e) { try { location.hash = back; } catch (e2) {} }
+    catch (e) { try { location.hash = back; } catch (e2) { /* the address bar stays as it is */ } }
     return true;
   }
   /** Open the task a deep link named (once the app is ready), or toast that it no longer exists. */
@@ -156,7 +156,7 @@
     if (patch.status === "done") { delete patch.status; updateTask(t.id, patch); completeTask(t.id); } else updateTask(t.id, patch);
     if (typeof renderDrawer === "function") renderDrawer();
     scheduleRender();
-    const ti = document.getElementById(el.id); if (ti) { ti.focus(); const n = before.trimEnd().length + (before.trim() ? 1 : 0); const at = Math.min(n, ti.value.length); try { ti.setSelectionRange(at, at); } catch (e) {} }
+    const ti = document.getElementById(el.id); if (ti) { ti.focus(); const n = before.trimEnd().length + (before.trim() ? 1 : 0); const at = Math.min(n, ti.value.length); try { ti.setSelectionRange(at, at); } catch (e) { /* this field has no text selection */ } }
     return true;
   }
   document.addEventListener("input", e => { const el = e.target; if (el && el.matches && el.matches(SUGGEST_SEL)) updateSuggest(el); });
@@ -464,7 +464,7 @@
   document.addEventListener("pointerdown", e => {
     if (e.pointerType === "mouse") { LP.fired = false; return; } const row = rowOf(e.target); if (!row || isTyping(e.target) || e.target.closest("[data-act]:not([data-act='open'])")) return;
     clearTimeout(LP.timer); LP.x = e.clientX; LP.y = e.clientY; LP.id = row.dataset.id; LP.fired = false;
-    LP.timer = setTimeout(() => { LP.fired = true; try { navigator.vibrate && navigator.vibrate(10); } catch (err) {} longPress(LP.id, LP.x, LP.y); }, 500);
+    LP.timer = setTimeout(() => { LP.fired = true; try { navigator.vibrate && navigator.vibrate(10); } catch (err) { /* no vibration */ } longPress(LP.id, LP.x, LP.y); }, 500);
   }, { passive: true });
   const lpCancel = () => { clearTimeout(LP.timer); LP.timer = null; };
   document.addEventListener("pointermove", e => { if (LP.timer && Math.hypot(e.clientX - LP.x, e.clientY - LP.y) > 10) lpCancel(); }, { passive: true });
@@ -498,7 +498,7 @@
     const k = (e.key || "").toLowerCase(); if (k !== "c" && k !== "a") return;
     if (isTyping(document.activeElement) || isTyping(e.target) || modalOpen()) return;
     if (k === "c") {
-      try { if (String(window.getSelection ? window.getSelection() : "").length) return; } catch (err) {}
+      try { if (String(window.getSelection ? window.getSelection() : "").length) return; } catch (err) { /* no selection to keep */ }
       const vis = visibleIds();
       const ids = S.sel.size ? [...S.sel].sort((a, b) => (vis.indexOf(a) + 1 || 1e9) - (vis.indexOf(b) + 1 || 1e9)) : ($("#viewBody .row.kb[data-id]") ? [$("#viewBody .row.kb[data-id]").dataset.id] : S.openId ? [S.openId] : []);
       const ts = ids.map(id => S.tasks[id]).filter(Boolean); if (!ts.length) return;
@@ -644,12 +644,12 @@
     let row = e.target.closest && e.target.closest(PRESS_ROW_SEL); if (row && downRow && downRow !== row && downRow.isConnected) row = downRow;
     if (!row || !S.tasks[row.dataset.id]) return;
     const id = row.dataset.id; TD.ids = S.sel.has(id) && S.sel.size > 1 ? [...S.sel].filter(x => S.tasks[x]) : [id];
-    try { e.dataTransfer.effectAllowed = "move"; if (!e.dataTransfer.getData("text/plain")) e.dataTransfer.setData("text/plain", id); e.dataTransfer.setData("application/x-trellis-task", id); } catch (err) {}
+    try { e.dataTransfer.effectAllowed = "move"; if (!e.dataTransfer.getData("text/plain")) e.dataTransfer.setData("text/plain", id); e.dataTransfer.setData("application/x-trellis-task", id); } catch (err) { /* the drag data is read-only here */ }
     document.body.classList.add("task-dragging"); if (!S.dragging) { S.dragging = true; TD.mine = true; }
   });
   document.addEventListener("dragover", e => {
     if (!TD.ids) return; const tg = sideTarget(e.target); tdClear(); if (!tg) return;
-    e.preventDefault(); try { e.dataTransfer.dropEffect = "move"; } catch (err) {} tg.el.classList.add("td-over");
+    e.preventDefault(); try { e.dataTransfer.dropEffect = "move"; } catch (err) { /* the drag data is read-only here */ } tg.el.classList.add("td-over");
   });
   document.addEventListener("drop", e => {
     if (!TD.ids) return; const tg = sideTarget(e.target); const ids = TD.ids; tdClear(); if (!tg) return;

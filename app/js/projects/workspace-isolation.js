@@ -77,7 +77,7 @@ if (typeof module !== "undefined") module.exports = W5B;
   }
   /** Leave the active workspace's own preferences: capture them, restore the shared values and drop the toJSON override. */
   function leaveOwn() {
-    if (!OWN.id) return; if (OWN.on) { captureOwn(); PREF_KEYS.forEach(k => { if (k in OWN.shared) S.settings[k] = OWN.shared[k]; else delete S.settings[k]; }); try { delete S.settings.toJSON; } catch (e) {} }
+    if (!OWN.id) return; if (OWN.on) { captureOwn(); PREF_KEYS.forEach(k => { if (k in OWN.shared) S.settings[k] = OWN.shared[k]; else delete S.settings[k]; }); try { delete S.settings.toJSON; } catch (e) { /* nothing to remove */ } }
     OWN.id = null; OWN.on = false; OWN.token = null; OWN.shared = null;
   }
   /** The settings object was replaced (load, live update, restore): it carries the shared values; put the own ones back. */
@@ -87,7 +87,7 @@ if (typeof module !== "undefined") module.exports = W5B;
   /** Flush pending task saves and storage, then reload the page (once) to open a workspace that syncs to its own target. */
   async function saveAndReload() {
     if (reloading) return; reloading = true;
-    try { toast(IT("wsReload", "Opening the workspace…")); } catch (e) {}
+    try { toast(IT("wsReload", "Opening the workspace…")); } catch (e) { /* an extra on the page: it works without */ }
     let bad = 0; // a failed save: reported (banner) and no reload, so the edits stay in this window
     try { if (typeof debTimers !== "undefined") Object.keys(debTimers).forEach(id => { if (S.tasks[id]) saveTask(S.tasks[id]); }); } catch (e) { bad = 1; reportSaveError(e, "workspace"); }
     try { const c = TS() && TS().current; if (c && c.flush) await c.flush(); } catch (e) { bad = 1; reportSaveError(e, "workspace"); }
@@ -195,7 +195,7 @@ if (typeof module !== "undefined") module.exports = W5B;
     if (document.title !== want) document.title = want;
   }
   W.fixTitle = fixTitle;
-  try { const tEl = document.querySelector("title") || document.head.appendChild(document.createElement("title")); new MutationObserver(() => fixTitle()).observe(tEl, { childList: true, characterData: true, subtree: true }); } catch (e) {}
+  try { const tEl = document.querySelector("title") || document.head.appendChild(document.createElement("title")); new MutationObserver(() => fixTitle()).observe(tEl, { childList: true, characterData: true, subtree: true }); } catch (e) { /* no page to watch */ }
   ACT["w5b-ws-sync"] = el => {
     const id = el.dataset.v; const v = el.value === "own" ? "own" : "shared"; const was = confOf(id).sync === "own";
     setConf(id, { sync: v });

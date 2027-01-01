@@ -70,7 +70,7 @@
       const i = +slot.dataset.afpSlot; const segs = docSegs[key] || []; const seg = segs[i]; if (!seg || seg.t !== "text") return;
       const ek = `${key}|${i}|${d && d.locked ? "ro" : "rw"}`; used.add(ek);
       let e = W.editors.get(ek);
-      if (e && norm(e.value) !== norm(seg.md)) { try { e.api.destroy(); } catch (x) {} W.editors.delete(ek); e = null; }
+      if (e && norm(e.value) !== norm(seg.md)) { try { e.api.destroy(); } catch (x) { /* stopped already */ } W.editors.delete(ek); e = null; }
       if (!e) {
         const host = document.createElement("div"); host.className = "afp-seg";
         e = { host, value: seg.md, api: null }; W.editors.set(ek, e);
@@ -78,7 +78,7 @@
       }
       e.host.dataset.afpI = i; e.host.dataset.afpDoc = key; slot.replaceWith(e.host);
     });
-    [...W.editors.keys()].forEach(k => { if (!used.has(k)) { const e = W.editors.get(k); try { e.api.destroy(); } catch (x) {} W.editors.delete(k); } });
+    [...W.editors.keys()].forEach(k => { if (!used.has(k)) { const e = W.editors.get(k); try { e.api.destroy(); } catch (x) { /* stopped already */ } W.editors.delete(k); } });
     trackDoc(key, d);
   }
   /* An open document and synced changes (round-3 audit fix, FULL-PLANE bug 2; js/sync/edit-merge.js): the document's body is
@@ -199,7 +199,7 @@
   let sortables = [];
   /** Make the board columns of linked views draggable (Sortable), moving tasks between them. */
   function bindEmbeds() {
-    sortables.forEach(x => { try { x.destroy(); } catch (e) {} }); sortables = [];
+    sortables.forEach(x => { try { x.destroy(); } catch (e) { /* stopped already */ } }); sortables = [];
     if (!window.Sortable || typeof ProjectUI === "undefined" || !ProjectUI.kanbanMove) return;
     $qa("#viewBody .afp-embed [data-pv].pv-kanban:not(.ro)").forEach(root => {
       const kind = root.dataset.ok, oid = root.dataset.oid, vid = root.dataset.vid;
@@ -435,7 +435,7 @@
       <div class="lbl">${IT("image", "Image")}</div><label class="btn sm">${IT("upload", "Upload an image")}<input type="file" accept="image/*" hidden data-act-change="afp-cover-file" data-v="${p.id}"></label>
       <div class="ux-dimrow"></div>
       <div class="row-btns">${p.cover ? html`<button type="button" class="btn" data-act="afp-cover-set" data-v="${p.id}" data-k="">${IT("remove", "Remove")}</button>` : ""}<button class="btn" data-act="close-modal">${IT("close", "Close")}</button></div></div>`));
-    if (window.W7D && typeof W7D.reUns === "function") { try { W7D.reUns(); } catch (x) {} }
+    if (window.W7D && typeof W7D.reUns === "function") { try { W7D.reUns(); } catch (x) { /* an extra on the page: it works without */ } }
   };
   ACT["afp-cover-set"] = el => { const k = el.dataset.k; const v = k === "gradient" ? GRADS[+el.dataset.c] : el.dataset.c; update(el.dataset.v, { cover: k ? { kind: k, v, y: 50 } : null }); closeModal(); };
   ACT["afp-cover-file"] = async el => { const f = el.files && el.files[0]; const id = el.dataset.v; if (!f) return; try { const d = await shrink(f, 1400, "image/jpeg", 0.72); update(id, { cover: { kind: "img", v: d, y: 50 } }); closeModal(); } catch (e) { toast(IT("imgBad", "That image couldn't be read.")); } };

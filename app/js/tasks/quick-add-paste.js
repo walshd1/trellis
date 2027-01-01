@@ -35,7 +35,7 @@
   ACT["w9u-paste"] = (el, e, c) => {
     const P = PASTE; PASTE = null; closeModal(); if (!P) return;
     const qa = $("#qa"); const m = routeMeta(S.route); const defaults = m && m.defaults ? Object.assign({}, m.defaults) : { status: "inbox" };
-    if (c.v === "edit") { if (qa) { qa.value = P.before.slice(0, P.start) + P.raw + P.before.slice(P.end); qa.focus(); const at = P.start + P.raw.length; try { qa.setSelectionRange(at, at); } catch (x) {} qa.dispatchEvent(new Event("input", { bubbles: true })); } return; }
+    if (c.v === "edit") { if (qa) { qa.value = P.before.slice(0, P.start) + P.raw + P.before.slice(P.end); qa.focus(); const at = P.start + P.raw.length; try { qa.setSelectionRange(at, at); } catch (x) { /* this field has no text selection */ } qa.dispatchEvent(new Event("input", { bubbles: true })); } return; }
     if (c.v === "one") { quickAdd(P.lines.map(l => l.trim()).join(" "), defaults); }
     else quickAdd(P.lines.join("\n"), defaults);
     if (qa) { qa.focus(); }

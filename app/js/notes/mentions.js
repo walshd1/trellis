@@ -14,10 +14,10 @@
      ====================================================================== */
   const MEN_KEY = "w9a-men-v1";
   const menLoad = () => { try { const v = SafeJSON.or(localStorage.getItem(MEN_KEY), null); return v && v.v === 1 ? v : null; } catch (e) { return null; } };
-  const menSave = st => { try { localStorage.setItem(MEN_KEY, JSON.stringify(st)); } catch (e) {} MEN.mem = st; };
+  const menSave = st => { try { localStorage.setItem(MEN_KEY, JSON.stringify(st)); } catch (e) { /* storage full or blocked: it holds until the page closes */ } MEN.mem = st; };
   const MEN = { mem: null, at: 0 };
   const menState = () => MEN.mem || menLoad() || null;
-  T.resetMentions = () => { MEN.mem = null; try { localStorage.removeItem(MEN_KEY); } catch (e) {} };
+  T.resetMentions = () => { MEN.mem = null; try { localStorage.removeItem(MEN_KEY); } catch (e) { /* storage blocked: nothing was kept */ } };
   const mKey = m => [m.task.id, m.where, m.person, m.where === "comment" ? m.at || 0 : "n"].join("|");
   const mentionsNow = () => (W.AFA && W.AFA.allMentions ? W.AFA.allMentions() : []);
   /** Compare the mentions now with the ones this device has seen; new ones typed elsewhere become unread and notify. */
@@ -43,7 +43,7 @@
     const msg = fresh.length === 1 ? IT("menNew", "New mention: @{person} in “{title}”", { person: m.person, title: m.task.title.slice(0, 80) }) : IT("menNewN", "{count, plural, one {# new mention} other {# new mentions}}", { count: fresh.length });
     T.lastNotice = msg;
     toast(msg, null);
-    if (document.hidden) try { sysNotify(IT("menTitle", "Mentions"), msg, m.task.id); } catch (e) {}
+    if (document.hidden) try { sysNotify(IT("menTitle", "Mentions"), msg, m.task.id); } catch (e) { /* no system notifications: the toast says it */ }
   }
   /** The keys of the mentions shown before but not read or archived on this device. */
   const unreadKeys = () => { const st = menState(); if (!st) return new Set(); const ar = st.arch || {}; return new Set(mentionsNow().map(mKey).filter(k => st.seen[k] && !st.read[k] && !ar[k])); };
@@ -52,7 +52,7 @@
   const archKeys = () => { const st = menState(); return new Set(Object.keys((st && st.arch) || {})); };
   /** Archive (also marking read) or unarchive mentions on this device, and refresh the sidebar count. @param {string[]} keys @param {boolean} on */
   const setArch = (keys, on) => { const st = menState() || { v: 1, seen: {}, read: {} }; st.arch = Object.assign({}, st.arch || {}); keys.forEach(k => { if (on) { st.arch[k] = 1; st.read[k] = 1; st.seen[k] = 1; } else delete st.arch[k]; }); menSave(st); sideRefresh(); };
-  const sideRefresh = () => { try { renderSide(); } catch (e) {} };
+  const sideRefresh = () => { try { renderSide(); } catch (e) { /* not drawn yet: the next redraw has it */ } };
   const markRead = keys => { const st = menState(); if (!st) return; keys.forEach(k => { st.read[k] = 1; st.seen[k] = 1; }); menSave(st); sideRefresh(); };
   const navEntry = NAV_EXTRA.find(x => x.route === "mentions");
   if (navEntry) navEntry.count = () => { const n = unreadKeys().size; return n ? String(n) : ""; };

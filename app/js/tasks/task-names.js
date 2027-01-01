@@ -30,7 +30,7 @@
       return h.slice(0, i) + `<span class="w6u-md">${md}</span>` + h.slice(i + raw.length);
     } catch (e) { return h; }
   });
-  ACT["w6u-link"] = (el, e) => { if (e && e.stopPropagation) e.stopPropagation(); const u = el.getAttribute("href") || ""; if (/^(https?:|mailto:)/i.test(u)) { try { window.open(u, "_blank", "noopener"); } catch (err) {} } };
+  ACT["w6u-link"] = (el, e) => { if (e && e.stopPropagation) e.stopPropagation(); const u = el.getAttribute("href") || ""; if (/^(https?:|mailto:)/i.test(u)) { try { window.open(u, "_blank", "noopener"); } catch (err) { /* the browser refused the window */ } } };
 
   SETTINGS_SECTIONS.push({ id: "w6u-md", title: () => IT("mdTitle", "Formatting in task names"), html: () => `<label class="switch"><input type="checkbox" data-act-change="w6u-set" data-k="mdTitles" data-def="1" ${mdTitlesOn() ? "checked" : ""}><span>${esc(IT("mdOn", "Show Markdown in task names formatted"))}</span></label><p class="muted w6u-small">${esc(IT("mdSub", "**bold**, *italic*, `code`, ~~strikethrough~~ and [links](https://…) show formatted in lists; the task editor keeps the text as typed."))}</p>` });
   cat("w6u-md", "appearance");

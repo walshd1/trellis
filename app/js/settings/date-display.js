@@ -50,7 +50,7 @@
   ROW_META.push(t => {
     if (!S.settings.showTaskAge || !t || !t.createdAt || t.deletedAt || (typeof isDoneStatus === "function" ? isDoneStatus(t) : /^(done|archived)$/.test(t.status))) return "";
     const a = ageText(t.createdAt); if (!a) return "";
-    let when = ""; try { when = new Date(t.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); } catch (e) {}
+    let when = ""; try { when = new Date(t.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); } catch (e) { /* not a date: shown without it */ }
     return `<span class="chip w10u-age" title="${esc(IT("ageTitle", "Added {date}", { date: when }))}">${esc(a)}</span>`;
   });
 

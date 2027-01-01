@@ -55,7 +55,7 @@
     if (!(t.gxCal || Sources.cal.eligible(t, c, S.projects))) return;
     clearTimeout(calTimer); calTimer = setTimeout(() => calSyncNow(false), W.calDebounceMs || 20000);
   }
-  Hooks.on("task:saved", ({ t }) => { try { calEdited(t); } catch (e) {} });
+  Hooks.on("task:saved", ({ t }) => { try { calEdited(t); } catch (e) { console.error(e); } });
   setInterval(() => { const c = calCfg(); if (c.on && c.auto && c.consent && !document.hidden && Date.now() - (c.lastRun || 0) >= 15 * 60000) calSyncNow(false); }, 60000);
   /** Settings → Two-way calendar sync: provider, calendar, projects, inbox for new events, automatic sync, Sync now and the last result. */
   function calHTML() {

@@ -35,7 +35,7 @@
     const target = st.target(); const spot = $("#w7u-tour-spot"), card = $("#w7u-tour-card");
     const M = 16, vw = document.documentElement.clientWidth, vh = innerHeight;
     if (target) {
-      try { target.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (e) {}
+      try { target.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (e) { /* scrolling or focus is a convenience */ }
       const r = target.getBoundingClientRect(); const pad = 4;
       const x = Math.max(2, r.left - pad), y = Math.max(2, r.top - pad), w = Math.min(vw - 4, r.right + pad) - x, h = Math.min(vh - 4, r.bottom + pad) - y;
       Object.assign(spot.style, { display: "block", left: x + "px", top: y + "px", width: Math.max(0, w) + "px", height: Math.max(0, h) + "px" });
@@ -126,7 +126,7 @@
       target: () => {
         if (narrow()) return firstVisible(['#tabbar [data-route="planner"]', '#tabbar [data-act="menu"]', ".menu-btn"]);
         // The entry (or the folded Extras group) may sit below the sidebar's fold: scroll it into view first.
-        const cand = ['#side .nav[data-route="planner"]', '#side [data-nav-group="extras"] .nav-fold']; for (const c of cand) { const el = $(c); if (el && el.getClientRects().length && el.offsetParent) { try { el.scrollIntoView({ block: "nearest" }); } catch (e) {} break; } }
+        const cand = ['#side .nav[data-route="planner"]', '#side [data-nav-group="extras"] .nav-fold']; for (const c of cand) { const el = $(c); if (el && el.getClientRects().length && el.offsetParent) { try { el.scrollIntoView({ block: "nearest" }); } catch (e) { /* scrolling or focus is a convenience */ } break; } }
         return firstVisible(cand.concat(['#side [data-nav-group="extras"]', '#tabbar [data-act="menu"]', ".menu-btn"]));
       }, more: true },
   ];
