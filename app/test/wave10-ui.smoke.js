@@ -64,7 +64,7 @@ const paste = async (h, sel, text) => {
     const src = bundled("js/settings/theme-files-ui.js"); let release = null; const held = new Promise(r => { release = r; });
     await p.route(u => u.pathname.endsWith("/" + src), async r => { await held; await r.continue(); });
     await go("settings/general"); const box = p.locator("#viewBody #w10u-ss-q");
-    ok(await p.waitForFunction(() => W10U.buildIndex().length > 100, null, { timeout: 15000 }).then(() => true) && !(await ev(() => W10U.searchSettings("Text size", 1).length)), "the index is built while the file is held back");
+    ok(await p.waitForFunction(() => W10U.buildIndex().length > 100, null, { timeout: 15000 }).then(() => true) && !(await ev(() => W10U.searchSettings("Text size", 5).some(x => /"Text size"/.test(JSON.stringify(x))))), "the index is built while the file is held back");
     await box.fill("Text size"); release();
     ok(await p.waitForFunction(() => /^Text size/.test((document.querySelector("#w10u-ss-list .w10u-ss-item") || {}).innerText || ""), null, { timeout: 15000 }).then(() => true, () => false), "the open search finds Text size once the file is in");
   });

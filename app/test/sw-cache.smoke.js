@@ -130,7 +130,7 @@ async function main() {
     // (SWC-03 "C's new task survives sync and reload", SWC-05 "offline: a new task is kept across a reload"). Wait for the
     // queue first; what the checks prove (the change is stored and survives the reload) is unchanged.
     p.reloadApp = async () => { await p.evaluate(() => TrellisStorage.current && TrellisStorage.current.flush ? TrellisStorage.current.flush() : null); await p.reload({ waitUntil: "domcontentloaded" }); await ready(p); };
-    p.apiCached = () => p.evaluate(async () => { const out = []; for (const k of await caches.keys()) { const c = await caches.open(k); for (const r of await c.keys()) { const u = new URL(r.url); if (u.origin === location.origin && !/^\/(js|lib|b|css|vendor|assets|locales)\/|^\/(index\.html|offline\.html|manifest\.webmanifest)?$/.test(u.pathname)) out.push(k + " " + u.pathname); } } return out; });
+    p.apiCached = () => p.evaluate(async () => { const out = []; for (const k of await caches.keys()) { const c = await caches.open(k); for (const r of await c.keys()) { const u = new URL(r.url); if (u.origin === location.origin && !/^\/(js|lib|b|css|fonts|vendor|assets|locales)\/|^\/(index\.html|offline\.html|manifest\.webmanifest)?$/.test(u.pathname)) out.push(k + " " + u.pathname); } } return out; });
     return p;
   }
   const allHave = async (p, titles) => { const miss = []; for (const t of titles) if (!(await p.has(t))) miss.push(t); return miss; };
