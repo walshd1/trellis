@@ -1,7 +1,8 @@
 //! Opening local files and running bookmark commands (TOOL-09, step 3, moved from lib.rs unchanged): a bookmark's or an
 //! attachment's path is classified by the file itself (native13::classify) and opened, shown in its folder or refused,
 //! always behind a native confirmation; a bookmark command runs only after the same confirmation. Loaded by lib.rs
-//! (`mod local_open`); its commands are listed there as `local_open::…`. Tests: native13's classify tests,
+//! (`mod local_open`); its commands are listed there as `local_open::…`. What the question shows is checked first
+//! (native13::shown_as_is, command_line). Tests: native13's classify tests and what_a_question_shows,
 //! app/test/wave5-big.smoke.js (bookmark_run), app/test/redteam-client.smoke.js RTC-05.
 
 use super::*;
@@ -37,6 +38,9 @@ pub(crate) async fn open_local(app: &AppHandle, path: &str, title: &str) -> Resu
         return Err("Network and device paths can't be opened from Trellis. Copy the file to this computer first.".into());
     }
     let shown = std::fs::canonicalize(&expanded).unwrap_or(expanded);
+    if !native13::shown_as_is(&shown.to_string_lossy(), 4096) {
+        return Err("This path has hidden characters or line breaks, so Trellis can't show you what it would open".into());
+    }
     let msg = if kind == OpenKind::Reveal {
         format!(
             "This kind of file can run programs or is of an unknown type, so Trellis will show it in its folder instead of opening it.\n\n{}",
@@ -90,7 +94,9 @@ pub(crate) async fn bookmark_run(app: AppHandle, program: String, args: Vec<Stri
     if program.is_empty() || args.len() > 64 {
         return Err("Enter a command".into());
     }
-    let shown = std::iter::once(program.clone()).chain(args.iter().cloned()).collect::<Vec<_>>().join(" ");
+    let Some(shown) = native13::command_line(&program, &args) else {
+        return Err("This command is too long or has hidden characters, so Trellis can't show you what it would run".into());
+    };
     let ok = app
         .dialog()
         .message(format!("Run this command?\n\n{}\n\nIt runs with your account's permissions.", shown))
