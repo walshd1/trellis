@@ -92,7 +92,12 @@ function createAccessWatch({ store, config, clock = () => new Date(), audit = ()
     const doc = await l.doc; prune(doc);
     await atomicWrite(fileOf(ns), JSON.stringify(doc)).catch(err => warn("access ledger not saved", err));
   }
-  function saveSoon(ns) { const l = libs.get(ns); if (!l.timer) { l.timer = setTimeout(() => { save(ns); }, SAVE_MS); l.timer.unref(); } }
+  /** Write ns's counts, unless the library was deleted since: its folder must not come back. */
+  async function saveCounts(ns) {
+    const l = libs.get(ns); clearTimeout(l.timer); l.timer = null;
+    if (await fsp.stat(store.nsDir(ns)).then(() => true, () => false)) await save(ns); else libs.delete(ns);
+  }
+  function saveSoon(ns) { const l = libs.get(ns); if (!l.timer) { l.timer = setTimeout(() => { saveCounts(ns); }, SAVE_MS); l.timer.unref(); } }
 
   /** One notice: counted, audited, and told to the library's devices unless this hour's are used up. libraries: who is told
    *  instead of a.ns (the server's own decoy belongs to none). */
@@ -206,7 +211,7 @@ function createAccessWatch({ store, config, clock = () => new Date(), audit = ()
   /** Let the server send out for ns again. */
   async function resumeOut(ns) { delete (await load(ns)).out; await save(ns); }
   /** Write what is not written yet (the server is closing). */
-  function stop() { return Promise.all([...libs].filter(([, l]) => l.timer).map(([ns]) => save(ns))); }
+  function stop() { return Promise.all([...libs].filter(([, l]) => l.timer).map(([ns]) => saveCounts(ns))); }
   return { watch, notice, noteLibrary, done, list, act, cutOff, paused, resumeOut, stop, stats: () => Object.assign({}, counts) };
 }
 

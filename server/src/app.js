@@ -125,7 +125,7 @@ function createApp(config, opts = {}) {
   onClose(() => eventStream.closeAll()); // open event streams
   if (live) onClose(() => live.closeAll()); // and live streams
   if (signal) onClose(() => signal.close()); // and waiting signalling reads
-  onClose(() => { parts.accessWatch.stop(); }); // the reading ledger's last counts
+  onClose(() => parts.accessWatch.stop()); // the reading ledger's last counts
   onClose(() => imap.stop()); // IMAP watchers end with the server
   if (cluster) onClose(() => cluster.stop());
   if (edge.enabled) onClose(() => edge.stop()); // package p-edge: samples and bans saved
@@ -133,7 +133,10 @@ function createApp(config, opts = {}) {
   if (billing) onClose(() => billing.stop());
   if (!opts.bus) onClose(() => { bus.stop().catch(() => {}); }); // the bus drains (its outbox keeps the rest)
   const closeServer = server.close.bind(server);
-  server.close = function (cb) { for (const fn of closers.slice().reverse()) fn(); return closeServer(cb); };
+  server.close = function (cb) {
+    const left = closers.slice().reverse().map(fn => fn()); // what a closer still writes is waited for: nothing touches the data directory after cb
+    return closeServer(err => { Promise.allSettled(left).then(() => { if (cb) cb(err); }); });
+  };
   return { accessWatch: parts.accessWatch, decoys: parts.decoys, stages: pipeline.names, routes, server, serverKey, tsec, store, service, broker, bus, busReady, mcp, caldav, integrations, omni, ws, nextcloud, webapp, pushHooks, eventStream, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha, cluster, audit, edge, accounts, billing,
     // package o-ops: the limiters the metrics count (src/node-metrics.js), the request observer, draining (src/drain.js)
     limiters: { authFails, requests, perToken }, httpObs, setDraining: v => { draining = !!v; if (draining) for (const r of open) if (!r.headersSent) r.setHeader("Connection", "close"); }, draining: () => draining };

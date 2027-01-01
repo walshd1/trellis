@@ -16,6 +16,7 @@
    AW-10  a new token or MCP secret lasts 90 days unless its maker says otherwise (null: for good)
    AW-11  "Cut everything off": every secret refused, this device still syncs, the others signed out when asked; webhooks
           stop until the owner lets them go on
+   AW-12  the counts never bring a deleted library's folder back, and are on disk once the server has closed
    Run: cd server && node --test test/access-watch.test.js */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -204,4 +205,15 @@ test("AW-11 cut everything off", async () => {
     assert.equal((await notices(h, 1, "secret-cut"))[0].byName, "Laptop");
     assert.equal((await h.api("POST", "/v1/access/outgoing", { token: mine, body: {} })).status, 200); await h.app.pushHooks.tick(); assert.ok(calls.length > before, "sent again");
   } finally { await h.close(); await new Promise(r => hook.close(r)); }
+});
+
+test("AW-12 a deleted library stays deleted, and nothing is written once the server has closed", async () => {
+  const h = await start(), dir = h.app.store.nsDir(ns); let shut = false;
+  try {
+    await putLibrary(h); const t = await makeToken(h); await h.api("GET", "/v1/tasks", { token: t.token, headers: HOME }); await counted(h, t.id, 1);
+    fs.rmSync(dir, { recursive: true }); await h.app.accessWatch.stop(); assert.equal(fs.existsSync(dir), false, "the counts did not bring its folder back");
+    await putLibrary(h); await h.api("GET", "/v1/tasks", { token: t.token, headers: HOME }); await counted(h, t.id, 1);
+    await new Promise(r => h.app.server.close(r)); shut = true;
+    assert.ok(JSON.parse(fs.readFileSync(path.join(dir, "access.json"), "utf8")).s["api:" + t.id], "the last counts are on disk when close() calls back"); assert.ok(!fs.readdirSync(dir).some(f => f.endsWith(".tmp")));
+  } finally { if (shut) fs.rmSync(h.dataDir, { recursive: true, force: true }); else await h.close(); }
 });
