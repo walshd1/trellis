@@ -218,6 +218,13 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   accounts PAS-07 now reports what the page shows when sign-in times out, and inbox-mode IBX-03 waits for the sidebar
   instead of a fixed pause (both failed on WebKit in CI).
 
+### Clean code: long functions
+- Server: the routes of `/admin/api` and `/account/api` are tables that say who may use each one, with one short handler per
+  route, in place of two functions of 353 and 107 lines. The administration code is split by job in `server/src/admin/`.
+  Answers, messages and the order of the checks are the same. Tests: ADR-01 to ADR-04, ACR-01 to ACR-04, RTB-01 to RTB-03.
+- Tooling: a new function may have at most 20 ways through it and the longer ones may only shrink
+  (`scripts/complexity.js`, CPX-01 to CPX-04); the plan for the rest is in docs/CLEAN-CODE-AUDIT-2026-12.md.
+
 ### Documentation
 - A user guide: `docs/guide/` has sixteen chapters (getting started, tasks, views and search, review and calendar,
   projects, team planning, pages, slip box, whiteboards, sync and devices, sharing, privacy and security, import and

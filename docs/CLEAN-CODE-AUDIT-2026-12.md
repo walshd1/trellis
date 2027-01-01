@@ -22,6 +22,7 @@ code weight stays under its limit, and `.github/workflows/` changes need the mai
 | [Server add-ons](#server-add-ons) | EXT-13, EXT-15, EXT-17 step 2, EXT-18 |
 | [Tooling and documents](#tooling-and-documents) | TOOL-04, TOOL-05 step 2, TOOL-09, TOOL-10 |
 | [Tests and CI](#tests-and-ci) | TST-01, TST-11 |
+| [Long functions](#long-functions) | FN-01 to FN-05 |
 | [Start-up minimum](#start-up-minimum) | What start-up still loads that only Settings or a click needs |
 | [Waiting on the owner](#waiting-on-the-owner) | EXT-10, Q9, the release tag, the macOS job |
 
@@ -354,6 +355,24 @@ the other jobs.
 `app/test/suite-times.json` and duration-balanced sharding behind `--shard-by-time`, with a unit test, falling back to
 round-robin; then, with the maintainer's approval: cache the Playwright browsers keyed on its version, switch the smoke
 jobs to `--shard-by-time`, align the `all-tiers` action pins, and decide when cross-browser becomes required.
+
+## Long functions
+
+**Checked** (2027-01-01): every function in `app/js`, `app/src`, `server/src` and the scripts, with `node scripts/complexity.js`: the
+number of ways through each one. Files are split by feature already; what is hard to follow is a small number of functions
+that do many jobs. 687 of about 42,000 have more than 20 paths and 80 more than 50. `scripts/complexity.test.js` holds new functions
+to 20 and lets the others only shrink.
+
+**How to split one:** first check that tests reach its branches (add the missing ones in a commit before), then move the text
+without rewording it, so the change can be reviewed as a move. Persisted names, messages, refusal codes and the order of checks stay.
+
+| Id | What | Shape to give it | State |
+|---|---|---|---|
+| FN-01 | `/admin/api` (247 paths) and `/account/api` (99) | A table of routes (`server/src/route-table.js`) that says who may use each, one handler per row, handlers grouped by topic | **Done:** `server/src/admin/`, `server/src/account-routes.js`; ADR-01…04, ACR-01…04, RTB-01…03 |
+| FN-02 | The other server routers: `devices.js` `route`, `account-orgs.js` `route`, `space-e2e.js`, `handlers/records.js` `records`, `connect.js` `manage`, `cluster/proxy.js`, `cluster/node.js`, `cluster/control.js` | As FN-01; the /v1 families keep `route-handlers.js` and get one handler per gate entry | Open |
+| FN-03 | `mcp.js` `callTool`, `caldav.js` `handle`, `native-shell.js` `route` | A map from the tool, method or link to its handler | Open |
+| FN-04 | Merge and sync: `delta.js`, `sync-delta.js` `encSync`, `roster.js` `apply` and `linearise` | Named steps of one pass; needs the fuzz and convergence suites green at every step | Open |
+| FN-05 | Parsers and validators: `edgeless-model.js` `validateElement`, `odf.js` `filterXml`, `docmodel.js` `inline` and `parseBlocks`, `editor-core.js` `parseLines`, `google-tasks.js` `runList`, `sources.js` `planSource`, `integrations.js` `applyPatch` | One function per element or block type, looked up by type | Open |
 
 ## Start-up minimum
 

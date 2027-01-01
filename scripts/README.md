@@ -22,6 +22,9 @@ or a lint), **runner** (runs tests or benchmarks), **library** (used by other sc
 | `codemap.js` | generate | `docs/CODEMAP.md` | `node scripts/codemap.js [--check]` | `gen.js`, CI |
 | `comment-metrics.js` | check | Comment-coverage ratchet of `app/js` | through the test | `app/test/comments.test.js` |
 | `contract-check.js` | check | Checks of `app/CONTRACT.md` | through the test | `app/test/contract.test.js` |
+| `complexity-baseline.json` | data | Per file: how many functions have more than 20 paths, and the largest | | `complexity.js` |
+| `complexity.js` | check | Ways through each function, and the ratchet that keeps functions small | `node scripts/complexity.js`; `--write-baseline` lowers it | `complexity.test.js` |
+| `complexity.test.js` | test | No function grows beyond the baseline (CPX-xx) | `node --test scripts/complexity.test.js` | CI |
 | `coverage-baseline.json` | data | Coverage floors per folder and named file | | `coverage.js` |
 | `coverage.js` | check | Code coverage with a ratchet | `node scripts/coverage.js [--check\|--write-baseline]` | CI |
 | `coverage.test.js` | test | Tests of the coverage tool | `node --test scripts/coverage.test.js` | CI |
