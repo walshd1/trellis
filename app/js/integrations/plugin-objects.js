@@ -63,36 +63,65 @@
         uda: udaOut(t.uda),
       });
   });
+  /** Refuse a rule that fails a check, with a readable message. */
+  const need = (ok, message) => { if (!ok) throw new Error(message); };
+  const isIn = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
+  /** A recurrence rule from RRULE text. */
+  function ruleFromText(text) {
+    need(typeof Recur !== "undefined" && Recur.fromRRule, "recurrence text isn't supported here");
+    let r = null; try { r = Recur.fromRRule(text.slice(0, 500)); } catch (e) { r = null; }
+    need(r && r.freq, "recurrence: not a valid RRULE");
+    return Object.assign({ interval: 1, strategy: "strict", ends: { type: "never" } }, r);
+  }
+  /** One reader per part of a rule object, in the order of the checks: each throws on a wrong value, else sets its field of
+   *  the clean rule r. v: what the plug-in sent, cur: the task's rule now (or nothing). */
+  const RULE_READERS = [
+    function freq(v, r) { need(FREQS.includes(v.freq), "recurrence.freq must be one of " + FREQS.join(", ")); r.freq = v.freq; },
+    function interval(v, r) {
+      const iv = v.interval === undefined ? 1 : Math.round(+v.interval);
+      need(iv >= 1 && iv <= 999, "recurrence.interval must be 1–999"); r.interval = iv;
+    },
+    function byDay({ byDay: days }, r) {
+      if (days === undefined) return;
+      need(Array.isArray(days) && days.length && !days.some(d => !isIn(d, 0, 6)), "recurrence.byDay must list weekdays 0–6"); r.byDay = [...new Set(days)].sort();
+    },
+    function byMonthDay({ byMonthDay: days }, r) {
+      if (days === undefined) return;
+      need(Array.isArray(days) && days.length && !days.some(d => !isIn(d, -1, 31) || d === 0), "recurrence.byMonthDay must list 1–31 or -1"); r.byMonthDay = [...new Set(days)];
+    },
+    function nthWeekday({ nthWeekday: n }, r) {
+      if (n === undefined) return;
+      need(n && [1, 2, 3, 4, -1].includes(n.n) && isIn(n.wd, 0, 6), "recurrence.nthWeekday must be {n: 1–4 or -1, wd: 0–6}"); r.nthWeekday = { n: n.n, wd: n.wd };
+    },
+    function lastWeekday(v, r) { if (v.lastWeekdayOfMonth !== undefined) r.lastWeekdayOfMonth = !!v.lastWeekdayOfMonth; },
+    function strategy(v, r, cur) {
+      const st = v.strategy === undefined ? (cur && cur.strategy) || "strict" : v.strategy;
+      need(STRATS.includes(st), "recurrence.strategy must be one of " + STRATS.join(", ")); r.strategy = st;
+    },
+    function ends(v, r) { r.ends = endsIn(v.ends === undefined ? { type: "never" } : v.ends); },
+    function mode(v, r) {
+      if (v.mode !== undefined && v.mode !== null) { need(MODES.includes(v.mode), "recurrence.mode must be one of " + MODES.join(", ")); if (v.mode !== "copy") r.mode = v.mode; }
+      need(r.mode !== "byDate" || r.strategy === "strict", "recurrence.mode byDate needs strategy strict");
+    },
+    function switches(v, r) { ["paused", "skipHolidays", "resetChecklist"].forEach(k => { if (v[k] !== undefined) r[k] = !!v[k]; }); },
+    function anchorDay(v, r) { if (v.anchorDay !== undefined && Number.isInteger(v.anchorDay)) r.anchorDay = v.anchorDay; },
+    function occurrence(v, r, cur) { r.occurrence = Number.isInteger(v.occurrence) && v.occurrence >= 1 ? v.occurrence : (cur && cur.occurrence) || 1; },
+  ];
+  /** When a rule ends: {type: "never"}, {type: "on", date} or {type: "after", count}. Throws on anything else. */
+  function endsIn(e) {
+    need(e && ["never", "on", "after"].includes(e.type), "recurrence.ends must be {type: never | on | after}");
+    if (e.type === "on") { need(DATE_RE.test(String(e.date || "")), "recurrence.ends.date must be YYYY-MM-DD"); return { type: "on", date: e.date }; }
+    if (e.type === "after") { need(isIn(e.count, 1, 9999), "recurrence.ends.count must be 1–9999"); return { type: "after", count: e.count }; }
+    return { type: "never" };
+  }
   /** Clean recurrence rule from a plug-in (object or RRULE text). Throws a readable message. */
   function ruleIn(v, cur) {
     if (v === null) return null;
-    if (typeof v === "string") {
-      if (typeof Recur === "undefined" || !Recur.fromRRule) throw new Error("recurrence text isn't supported here");
-      let r = null; try { r = Recur.fromRRule(v.slice(0, 500)); } catch (e) { r = null; }
-      if (!r || !r.freq) throw new Error("recurrence: not a valid RRULE");
-      return Object.assign({ interval: 1, strategy: "strict", ends: { type: "never" } }, r);
-    }
-    if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("recurrence must be an object, RRULE text or null");
-    const bad = Object.keys(v).filter(k => !RULE_KEYS.includes(k)); if (bad.length) throw new Error("recurrence: unsupported field " + bad.join(", "));
+    if (typeof v === "string") return ruleFromText(v);
+    need(v && typeof v === "object" && !Array.isArray(v), "recurrence must be an object, RRULE text or null");
+    const bad = Object.keys(v).filter(k => !RULE_KEYS.includes(k)); need(!bad.length, "recurrence: unsupported field " + bad.join(", "));
     const r = {};
-    if (!FREQS.includes(v.freq)) throw new Error("recurrence.freq must be one of " + FREQS.join(", "));
-    r.freq = v.freq;
-    const iv = v.interval === undefined ? 1 : Math.round(+v.interval); if (!(iv >= 1 && iv <= 999)) throw new Error("recurrence.interval must be 1–999"); r.interval = iv;
-    if (v.byDay !== undefined) { if (!Array.isArray(v.byDay) || !v.byDay.length || v.byDay.some(d => !Number.isInteger(d) || d < 0 || d > 6)) throw new Error("recurrence.byDay must list weekdays 0–6"); r.byDay = [...new Set(v.byDay)].sort(); }
-    if (v.byMonthDay !== undefined) { if (!Array.isArray(v.byMonthDay) || !v.byMonthDay.length || v.byMonthDay.some(d => !Number.isInteger(d) || d === 0 || d < -1 || d > 31)) throw new Error("recurrence.byMonthDay must list 1–31 or -1"); r.byMonthDay = [...new Set(v.byMonthDay)]; }
-    if (v.nthWeekday !== undefined) { const n = v.nthWeekday; if (!n || ![1, 2, 3, 4, -1].includes(n.n) || !Number.isInteger(n.wd) || n.wd < 0 || n.wd > 6) throw new Error("recurrence.nthWeekday must be {n: 1–4 or -1, wd: 0–6}"); r.nthWeekday = { n: n.n, wd: n.wd }; }
-    if (v.lastWeekdayOfMonth !== undefined) r.lastWeekdayOfMonth = !!v.lastWeekdayOfMonth;
-    const st = v.strategy === undefined ? (cur && cur.strategy) || "strict" : v.strategy; if (!STRATS.includes(st)) throw new Error("recurrence.strategy must be one of " + STRATS.join(", ")); r.strategy = st;
-    const e = v.ends === undefined ? { type: "never" } : v.ends;
-    if (!e || !["never", "on", "after"].includes(e.type)) throw new Error("recurrence.ends must be {type: never | on | after}");
-    if (e.type === "on" && !DATE_RE.test(String(e.date || ""))) throw new Error("recurrence.ends.date must be YYYY-MM-DD");
-    if (e.type === "after" && !(Number.isInteger(e.count) && e.count >= 1 && e.count <= 9999)) throw new Error("recurrence.ends.count must be 1–9999");
-    r.ends = e.type === "on" ? { type: "on", date: e.date } : e.type === "after" ? { type: "after", count: e.count } : { type: "never" };
-    if (v.mode !== undefined && v.mode !== null) { if (!MODES.includes(v.mode)) throw new Error("recurrence.mode must be one of " + MODES.join(", ")); if (v.mode !== "copy") r.mode = v.mode; }
-    if (r.mode === "byDate" && r.strategy !== "strict") throw new Error("recurrence.mode byDate needs strategy strict");
-    ["paused", "skipHolidays", "resetChecklist"].forEach(k => { if (v[k] !== undefined) r[k] = !!v[k]; });
-    if (v.anchorDay !== undefined && Number.isInteger(v.anchorDay)) r.anchorDay = v.anchorDay;
-    r.occurrence = Number.isInteger(v.occurrence) && v.occurrence >= 1 ? v.occurrence : (cur && cur.occurrence) || 1;
+    for (const read of RULE_READERS) read(v, r, cur);
     return Object.assign({}, cur && cur.tpl ? { tpl: cur.tpl } : {}, cur && cur.skipDates ? { skipDates: cur.skipDates } : {}, r);
   }
   /** Reminders from a plug-in, checked (a list, at most LIMITS.reminders, valid times and offsets). Throws a readable message. → the clean list */
