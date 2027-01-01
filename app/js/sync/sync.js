@@ -365,8 +365,9 @@ const TrellisSync = (() => {
       hasKey(salt = cfg.salt) { return !!salt && (keys.has(salt) || (salt === cfg.salt && keys.has(writeId()))); },
       salts() { return [...keys.keys()]; },
       setKey(salt, key) { keys.set(salt, key); },
-      /** The key of id (the current salt alone: the write key). */
-      getKey(salt) { return keys.get(salt) || (salt && salt === cfg.salt ? keys.get(writeId()) : null) || null; },
+      /** The key of id. A salt alone means the write key when it is the current one, else the older key made with it, whatever
+          its settings: records that a key sealed (large files, page versions, form answers) name only its salt. */
+      getKey(salt) { return keys.get(salt) || (salt && salt === cfg.salt ? keys.get(writeId()) : null) || (salt ? keys.get([...keys.keys()].find(id => id.startsWith(salt + "#"))) : null) || null; },
       forget(salt) { if (salt) keys.delete(salt); else keys.clear(); },
       /** Make this device write under key (settings k) of a new salt from now on (SyncEnc.rotate): the next generation, the old
           write salt retired. Keys of older salts stay, read-only, until forgetOld(). */
