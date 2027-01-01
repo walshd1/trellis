@@ -177,7 +177,7 @@
   const sortMenuHTML = (s, manual) => String(html`${SORTS.map(([k, l]) => k === "manual" ? html`<button class="pj-mi ${manual ? "on" : ""}" data-act="pj-sort" data-v="manual:asc">${l}</button>`
       : html`<div class="pj-sortrow"><span>${l}</span>${["asc", "desc"].map(d => html`<button class="chip btnchip ${s.by === k && s.dir === d ? "on" : ""}" data-act="pj-sort" data-v="${k}:${d}">${sortDirLabel(k, d)}</button>`)}</div>`)}`);
   /** The bar above a list: a project's flow, the sort and, with sections (secs), the columns switch (cols: on). */
-  function listToolbarHTML(R, view, { secs, cols }) {
+  function listViewBarHTML(R, view, { secs, cols }) {
     const isP = R.kind === "project", p = R.o, u = ui(), s = listSort(view), manual = s.by === "manual";
     const sortLabel = I7s((SORTS.find(x => x[0] === s.by) || SORTS[0])[1]) + (manual ? "" : s.dir === "desc" ? " ↓" : " ↑");
     return html`<div class="filters pj-toolbar">${isP ? html`<label class="lbl">${I7("flowLbl", "Flow")} <select class="ctl sm" data-act-change="pj-flow" ${R.ro ? "disabled" : ""} aria-label="${I7("flowMode", "Flow mode")}">${FLOWS_().map(([k, l]) => html`<option value="${k}" ${(p.flow || "parallel") === k ? "selected" : ""}>${l}</option>`)}</select></label>` : ""}
@@ -235,9 +235,9 @@
     const { groups, refs, hiddenDone } = listGroups(R, view, tasks);
     const secs = isP && (p.sections || []).length, cols = secs && lpGet("pjColumns", {})[p.id];
     const rowOpts = t => ({ later: later.has(t.id), noProject: isP, drag: canDrag && !isDoneStatus(t) });
-    const h = [listToolbarHTML(R, view, { secs, cols })];
+    const h = [listViewBarHTML(R, view, { secs, cols })];
     if (cols) h.push(raw(w13h("colsHTML", R, view, { groups, rowOpts, reorder: listReorder, secReorder: sectionsReorder }))); // project-tools.js
-    else h.push(html`<div class="pj-list">`, groups.map(g => listGroupHTML({ R, p, canDrag, rowOpts, plain: !secs }, g)), html`</div>`);
+    else h.push(html`<div class="pj-list">${groups.map(g => listGroupHTML({ R, p, canDrag, rowOpts, plain: !secs }, g))}</div>`);
     if (!cols && !refs.length && !groups.some(g => g.items.length)) h.push(raw(emptyListHTML(R)));
     if (isP && !R.ro) h.push(html`<form class="inline-add" data-form="pj-add-sec"><input class="ctl" name="name" placeholder="${I7("addSecPh", "+ Add section")}" aria-label="${I7("addSec", "Add section")}"></form>`);
     if (refs.length) h.push(listRefsHTML(view, refs, isP));
