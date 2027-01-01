@@ -297,6 +297,36 @@ test("QBW-06b digest and reminders posted to Teams / Chat, never returned", asyn
   assert.ok(auditLines().some(l => l.event === "integration.notify" && l.change === "removed"));
 });
 
+test("QBW-14 PATCH /v1/workspace: each setting, a feature not asked for at connect, a part not connected, and what a refusal leaves", async () => {
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "qbw14-"));
+  const a = await startApp({ TRELLIS_SYNC_DATA_DIR: dir, TRELLIS_SYNC_HOOK_ALLOW_HOSTS: "127.0.0.1" });
+  try {
+    const ns = require("node:crypto").createHash("sha256").update(TOKEN_A).digest("hex"), file = path.join(dir, ns, "workspace.json");
+    const patch = async body => { const r = await a.api("PATCH", "/v1/workspace", { body }); return [r.status, r.status === 200 ? r.json : r.json.error]; };
+    assert.match((await patch({ microsoft: { calendar: { on: true } } }))[1], /^connect Microsoft 365 first$/);
+    assert.match((await patch({ google: { calendarWatch: { on: true } } }))[1], /^connect Google first$/);
+    const account = features => ({ account: "a@example.com", features, accessToken: "", refreshToken: "", expiresAt: 0 });
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ microsoft: Object.assign(account([]), { calendar: { on: false, map: {} } }), google: Object.assign(account([]), { gmail: { on: false, label: "STARRED", seen: [] }, calendarWatch: { on: false, calendarId: "primary" } }) }));
+    for (const [body, error] of [
+      [{ microsoft: { calendar: { on: true } } }, "connect Microsoft 365 again with the calendar permission"],
+      [{ google: { gmail: { on: true } } }, "connect Google again with the Gmail permission"],
+      [{ google: { calendarWatch: { on: true } } }, "connect Google again with the calendar permission"],
+    ]) assert.deepEqual(await patch(body), [409, error]);
+    assert.deepEqual(await patch({ google: { calendarWatch: { calendarId: "has space" } } }), [400, "calendarId must be a calendar id"]);
+    let [st, v] = await patch({ microsoft: { calendar: { on: false, tz: "" } }, google: { gmail: { on: false, label: "" }, calendarWatch: { on: false, calendarId: "" } } });
+    assert.equal(st, 200); assert.deepEqual([v.microsoft.calendar.tz, v.google.gmail.label], [null, "STARRED"]);
+    [st, v] = await patch({ notify: { gchat: { url: "https://127.0.0.1/hook", digest: true, time: "07:05" } } });
+    assert.equal(st, 200); assert.deepEqual([v.notify.gchat.digest, v.notify.gchat.reminders, v.notify.gchat.time, v.notify.teams.configured], [true, false, "07:05", false]);
+    // a refusal late in the body saves nothing of it, and audits nothing
+    const before = fs.readFileSync(file, "utf8");
+    const [s2] = await patch({ microsoft: { calendar: { tz: "Europe/London" } }, notify: { gchat: { url: "" }, teams: { reminders: true } } });
+    assert.equal(s2, 400); assert.equal(fs.readFileSync(file, "utf8"), before);
+    [st, v] = await patch({ notify: { gchat: { url: "" } } });
+    assert.deepEqual([st, v.notify.gchat.configured, v.notify.gchat.digest], [200, false, false], "removing the address turns the digest off");
+  } finally { await a.close(); }
+});
+
 test("QBW-07 Google connect: hosted domain, granted scopes", async () => {
   google.userinfo.hd = "other.example";
   let c = await connect("google", ["drive", "gmail", "calendar"], google);

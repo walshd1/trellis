@@ -108,70 +108,86 @@ function cleanPos(p) {
   return out;
 }
 const num = v => (typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= 1e7 ? Math.round(v * 10) / 10 : null);
+/** The text field of its record a message names: title, notes or body; unset or unknown: the record's main text. */
+const fieldOf = (b, rec) => (FIELDS.has(b.field) ? b.field : rec.coll === "pages" ? "body" : "notes");
 /** The live session an op or sync names: {rec, field, seg, block, base} (step S7). */
 function sessionOf(b, msg) {
   const rec = cleanRec(b.rec); if (!rec) throw bad(msg);
   if (typeof b.block !== "string" || !BLOCK_RE.test(b.block) || typeof b.base !== "string" || !BASE_RE.test(b.base)) throw bad(msg);
   const seg = int(b.seg || 0, 0, 999); if (seg === null) throw bad("seg is a small integer");
-  return { rec, field: FIELDS.has(b.field) ? b.field : rec.coll === "pages" ? "body" : "notes", seg, block: b.block, base: b.base };
+  return { rec, field: fieldOf(b, rec), seg, block: b.block, base: b.base };
 }
 
+/* One rebuilder per kind of message: (b: what the member sent, tab) → the message the others get, with only the known fields,
+   or a 400. */
+const isText = (v, re) => typeof v === "string" && re.test(v);
+const tabOr = (v, unset) => (isText(v, TAB_RE) ? v : unset);
+const sealedData = v => typeof v === "string" && !!v && v.length <= MAX_SEALED && B64_RE.test(v);
+
+function presenceMessage(b, tab) {
+  const view = isText(b.view, VIEW_RE) ? b.view : "app";
+  return { kind: "presence", tab, view, rec: b.rec === undefined || b.rec === null ? null : cleanRec(b.rec), on: b.on !== false };
+}
+/** A pointer on a board: {canvas: {x, y}, sel: the selected shapes}; out: it left the board (step S9). */
+function canvasCursor(b, tab, rec) {
+  if (!isObj(b.canvas)) throw bad("canvas is {x, y}");
+  const x = num(b.canvas.x), y = num(b.canvas.y); if (x === null || y === null) throw bad("canvas is {x, y}");
+  const sel = Array.isArray(b.sel) ? b.sel.filter(s => isText(s, RID_RE)).slice(0, 50) : [];
+  return Object.assign({ kind: "cursor", tab, rec, canvas: { x, y }, sel }, b.out === true ? { out: true } : {});
+}
+/** A cursor or selection: on a board, else in the text of a record. */
+function cursorMessage(b, tab) {
+  const rec = cleanRec(b.rec); if (!rec) throw bad("a cursor names its record {coll, id}");
+  if (b.canvas !== undefined) return canvasCursor(b, tab, rec);
+  const field = fieldOf(b, rec);
+  const seg = int(b.seg || 0, 0, 999); if (seg === null) throw bad("seg is a small integer");
+  return { kind: "cursor", tab, rec, field, seg, a: cleanPos(b.a), h: cleanPos(b.h === undefined ? b.a : b.h) };
+}
+/**
+ * Step S7: live-text edits. Each op is checked with the app's own lib/live-text.js (vendor/live-text.js: a Yjs update that
+ * holds only plain text of the block, within the limits) and rebuilt from it.
+ */
+function opMessage(b, tab) {
+  const session = sessionOf(b, "an op is {rec, field, seg, block, base, q, ops: [...]}");
+  if (!Array.isArray(b.ops) || !b.ops.length || b.ops.length > MAX_OPS) throw bad("an op carries 1 to " + MAX_OPS + " live-text ops");
+  const ops = LiveText ? LiveText.validOps(b.ops) : b.ops.every(isObj) ? b.ops : null;
+  if (!ops) throw bad("malformed live-text ops (lib/live-text.js: {u: a Yjs update of the block's text, base64})");
+  const q = int(b.q || 0, 0, 1e9); if (q === null) throw bad("q is the sender's message counter");
+  return { kind: "op", tab, ...session, q, ops };
+}
+/**
+ * Step S7: a member asks the others for a live session's state ({want: true}), or answers one member's request
+ * ({to, toTab, nonce, part, parts, state}: a snapshot of lib/live-text.js in pieces, delivered to that member only).
+ */
+function syncMessage(b, tab) {
+  const session = sessionOf(b, "a sync is {rec, field, seg, block, base, want | to, nonce, part, parts, state}");
+  if (b.want === true) return { kind: "sync", tab, ...session, want: true };
+  if (!isText(b.to, MID_RE) || !isText(b.nonce, NONCE_RE) || typeof b.state !== "string" || b.state.length > MAX_STATE) throw bad("a sync answer is {to, toTab, nonce, part, parts, state}");
+  const parts = int(b.parts, 1, MAX_PARTS), part = int(b.part, 0, MAX_PARTS - 1);
+  if (parts === null || part === null || part >= parts) throw bad("part / parts out of range");
+  return { kind: "sync", tab, ...session, to: b.to, toTab: tabOr(b.toTab, null), nonce: b.nonce, part, parts, state: b.state };
+}
+/**
+ * Step S8: an end-to-end encrypted space's presence, cursor, op or sync message, sealed with a key derived from the space
+ * key (app/js/spaces/spaces-e2e.js); w: an editing message (op, sync), which needs the editor role; to / toTab: a sync
+ * answer's addressee. The server relays it as it is and never keeps it (no presence memory in e2e spaces, CRY-02).
+ */
+function sealedMessage(b, tab) {
+  const epoch = int(b.epoch, 1, 1e9), ctr = int(b.ctr, 1, Number.MAX_SAFE_INTEGER);
+  if (epoch === null || ctr === null || !isText(b.kid, KID_RE) || !isText(b.iv, IV_RE) || !sealedData(b.data)) throw bad("a sealed message is {epoch, kid, ctr, iv, data, sig?, w?}");
+  if (b.sig !== undefined && !isText(b.sig, SIG_RE)) throw bad("sig must be a base64 signature");
+  const out = { kind: "sealed", tab, w: b.w === true, epoch, kid: b.kid, ctr, iv: b.iv, data: b.data };
+  if (b.sig !== undefined) out.sig = b.sig;
+  if (b.to !== undefined) { if (!isText(b.to, MID_RE)) throw bad("to is a member id"); out.to = b.to; out.toTab = tabOr(b.toTab, null); }
+  return out;
+}
+
+const MESSAGES = { presence: presenceMessage, cursor: cursorMessage, op: opMessage, sync: syncMessage, changed: (b, tab) => ({ kind: "changed", tab }), sealed: sealedMessage };
 /** The message a member sent → the message the others get (only known fields), or a 400. */
 function normalize(b) {
   if (!isObj(b)) throw bad("send a JSON object {kind, …}");
-  const tab = typeof b.tab === "string" && TAB_RE.test(b.tab) ? b.tab : "t";
-  switch (b.kind) {
-    case "presence": {
-      const view = typeof b.view === "string" && VIEW_RE.test(b.view) ? b.view : "app";
-      return { kind: "presence", tab, view, rec: b.rec === undefined || b.rec === null ? null : cleanRec(b.rec), on: b.on !== false };
-    }
-    case "cursor": {
-      const rec = cleanRec(b.rec); if (!rec) throw bad("a cursor names its record {coll, id}");
-      if (b.canvas !== undefined) {
-        if (!isObj(b.canvas)) throw bad("canvas is {x, y}");
-        const x = num(b.canvas.x), y = num(b.canvas.y); if (x === null || y === null) throw bad("canvas is {x, y}");
-        const sel = Array.isArray(b.sel) ? b.sel.filter(s => typeof s === "string" && RID_RE.test(s)).slice(0, 50) : [];
-        return Object.assign({ kind: "cursor", tab, rec, canvas: { x, y }, sel }, b.out === true ? { out: true } : {}); // out: the pointer left the board (step S9)
-      }
-      const field = FIELDS.has(b.field) ? b.field : rec.coll === "pages" ? "body" : "notes";
-      const seg = int(b.seg || 0, 0, 999); if (seg === null) throw bad("seg is a small integer");
-      return { kind: "cursor", tab, rec, field, seg, a: cleanPos(b.a), h: cleanPos(b.h === undefined ? b.a : b.h) };
-    }
-    case "op": {
-      const { rec, field, seg, block, base } = sessionOf(b, "an op is {rec, field, seg, block, base, q, ops: [...]}");
-      if (!Array.isArray(b.ops) || !b.ops.length || b.ops.length > MAX_OPS) throw bad("an op carries 1 to " + MAX_OPS + " live-text ops");
-      // step S7: each op is checked with the app's own lib/live-text.js (vendor/live-text.js: a Yjs update that holds only
-      // plain text of the block, within the limits) and rebuilt from it
-      const ops = LiveText ? LiveText.validOps(b.ops) : b.ops.every(isObj) ? b.ops : null;
-      if (!ops) throw bad("malformed live-text ops (lib/live-text.js: {u: a Yjs update of the block's text, base64})");
-      const q = int(b.q || 0, 0, 1e9); if (q === null) throw bad("q is the sender's message counter");
-      return { kind: "op", tab, rec, field, seg, block, base, q, ops };
-    }
-    case "sync": {
-      // step S7: a member asks the others for a live session's state ({want: true}), or answers one member's request
-      // ({to, toTab, nonce, part, parts, state}: a snapshot of lib/live-text.js in pieces, delivered to that member only)
-      const { rec, field, seg, block, base } = sessionOf(b, "a sync is {rec, field, seg, block, base, want | to, nonce, part, parts, state}");
-      if (b.want === true) return { kind: "sync", tab, rec, field, seg, block, base, want: true };
-      if (typeof b.to !== "string" || !MID_RE.test(b.to) || typeof b.nonce !== "string" || !NONCE_RE.test(b.nonce) || typeof b.state !== "string" || b.state.length > MAX_STATE) throw bad("a sync answer is {to, toTab, nonce, part, parts, state}");
-      const parts = int(b.parts, 1, MAX_PARTS), part = int(b.part, 0, MAX_PARTS - 1);
-      if (parts === null || part === null || part >= parts) throw bad("part / parts out of range");
-      return { kind: "sync", tab, rec, field, seg, block, base, to: b.to, toTab: typeof b.toTab === "string" && TAB_RE.test(b.toTab) ? b.toTab : null, nonce: b.nonce, part, parts, state: b.state };
-    }
-    case "changed": return { kind: "changed", tab };
-    case "sealed": {
-      // step S8: an end-to-end encrypted space's presence, cursor, op or sync message, sealed with a key derived from the
-      // space key (app/js/spaces/spaces-e2e.js); w: an editing message (op, sync), which needs the editor role; to / toTab: a sync
-      // answer's addressee. The server relays it as it is and never keeps it (no presence memory in e2e spaces, CRY-02).
-      const epoch = int(b.epoch, 1, 1e9), ctr = int(b.ctr, 1, Number.MAX_SAFE_INTEGER);
-      if (epoch === null || ctr === null || typeof b.kid !== "string" || !KID_RE.test(b.kid) || typeof b.iv !== "string" || !IV_RE.test(b.iv) || typeof b.data !== "string" || !b.data || b.data.length > MAX_SEALED || !B64_RE.test(b.data)) throw bad("a sealed message is {epoch, kid, ctr, iv, data, sig?, w?}");
-      if (b.sig !== undefined && (typeof b.sig !== "string" || !SIG_RE.test(b.sig))) throw bad("sig must be a base64 signature");
-      const out = { kind: "sealed", tab, w: b.w === true, epoch, kid: b.kid, ctr, iv: b.iv, data: b.data };
-      if (b.sig !== undefined) out.sig = b.sig;
-      if (b.to !== undefined) { if (typeof b.to !== "string" || !MID_RE.test(b.to)) throw bad("to is a member id"); out.to = b.to; out.toTab = typeof b.toTab === "string" && TAB_RE.test(b.toTab) ? b.toTab : null; }
-      return out;
-    }
-    default: throw bad("kind must be presence, cursor, op, sync, changed or sealed");
-  }
+  if (typeof b.kind !== "string" || !Object.hasOwn(MESSAGES, b.kind)) throw bad("kind must be presence, cursor, op, sync, changed or sealed");
+  return MESSAGES[b.kind](b, tabOr(b.tab, "t"));
 }
 
 function createLive({ spaces, config, clock = () => new Date(), logger = null, checkMessage = null }) {
@@ -296,56 +312,92 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null, c
     });
     return Buffer.concat(chunks).toString("utf8");
   }
-  async function post(req, res, auth, send) {
-    // a member already over both budgets is refused before its body is read; a body that can't be read or parsed counts
-    // against the general budget; a parsed one against its kind's (op and sync: their own, step S7)
-    const limited = (b, r) => { const x = b.get(auth.id); if (!x) return 0; const t = now(); const tokens = Math.min(r * 2, x.tokens + ((t - x.at) / 1000) * r); return tokens < 1 ? Math.ceil(((1 - tokens) / r) * 1000) : 0; };
-    const over = Math.min(limited(buckets, rate), limited(opBuckets, opRate));
-    if (over) { req.resume(); throw new HttpError(429, "too many live messages; slow down", { code: "live_rate", retryAfterMs: over }); }
+  /** Milliseconds until the member may send again on the budget in map (0: now), without spending any of it. */
+  function waitFor(token, map, rate) {
+    const x = map.get(token); if (!x) return 0;
+    const tokens = Math.min(rate * 2, x.tokens + ((now() - x.at) / 1000) * rate);
+    return tokens < 1 ? Math.ceil(((1 - tokens) / rate) * 1000) : 0;
+  }
+  const tooFast = wait => new HttpError(429, "too many live messages; slow down", { code: "live_rate", retryAfterMs: wait });
+  const isSealedWrite = body => body.kind === "sealed" && body.w === true;
+  /**
+   * The message in a request's body, spending the member's budget. A member already over both budgets is refused before
+   * its body is read; a body that can't be read or parsed counts against the general budget; a parsed one against its
+   * kind's (op and sync: their own, step S7), malformed and refused messages too.
+   */
+  async function readMessage(req, token) {
+    const over = Math.min(waitFor(token, buckets, rate), waitFor(token, opBuckets, opRate));
+    if (over) { req.resume(); throw tooFast(over); }
     let raw, body;
     try {
       raw = await readText(req);
       if (depthOf(raw) > MAX_DEPTH) throw bad("a live message nests at most 8 levels");
       try { body = raw ? safeJsonParse(raw) : null; } catch (e) { throw bad("invalid JSON"); }
-    } catch (e) { allow(auth.id, buckets, rate); throw e; }
-    const opKind = isObj(body) && (body.kind === "op" || body.kind === "sync" || (body.kind === "sealed" && body.w === true));
-    const wait = opKind ? allow(auth.id, opBuckets, opRate) : allow(auth.id, buckets, rate); // malformed and refused messages count too
-    if (wait) throw new HttpError(429, "too many live messages; slow down", { code: "live_rate", retryAfterMs: wait });
-    const writing = isObj(body) && (WRITE_KINDS.has(body.kind) || (body.kind === "sealed" && body.w === true));
-    // round 10: a member with an editor grant (project role, page share; src/space-share.js) may send them too, each
-    // checked on the record it names below
-    if (writing && !(auth.rank >= EDITOR || (auth.grants && auth.grants.edit && body.kind !== "sealed"))) throw new HttpError(403, "editing messages need the editor role in the space", { code: "live_forbidden" });
-    const msg = normalize(checkMessage ? checkMessage("live", body) : body); // one schema per message type (src/inbound-routes.js MESSAGES), then the rebuild
+    } catch (e) { allow(token, buckets, rate); throw e; }
+    const opKind = isObj(body) && (body.kind === "op" || body.kind === "sync" || isSealedWrite(body));
+    const wait = opKind ? allow(token, opBuckets, opRate) : allow(token, buckets, rate);
+    if (wait) throw tooFast(wait);
+    return body;
+  }
+  const isWrite = body => isObj(body) && (WRITE_KINDS.has(body.kind) || isSealedWrite(body));
+  /** Whether the member may send editing messages at all: an editor, or (round 10) a member with an editor grant (project
+   *  role, page share; src/space-share.js), whose op and sync messages are then checked on the record they name. */
+  const mayWrite = (auth, body) => auth.rank >= EDITOR || !!(auth.grants && auth.grants.edit && body.kind !== "sealed");
+  /** What a member sent → the checked, rebuilt message: one schema per message type (src/inbound-routes.js MESSAGES), then
+   *  normalize. An editing message needs the right to edit, before the message is parsed further. */
+  async function checkedMessage(auth, body) {
+    const writing = isWrite(body);
+    if (writing && !mayWrite(auth, body)) throw new HttpError(403, "editing messages need the editor role in the space", { code: "live_forbidden" });
+    const msg = normalize(checkMessage ? checkMessage("live", body) : body);
     if (writing && auth.editRec && (msg.kind === "op" || msg.kind === "sync") && !(msg.rec && await auth.editRec(msg.rec))) throw new HttpError(403, "editing this item needs the editor role on it", { code: "live_forbidden" });
-    const sp = await spaces.load(auth.ns);
+    return msg;
+  }
+  /** An end-to-end encrypted space relays sealed messages only, every other space none. */
+  function checkSealing(sp, msg) {
     if (sp && sp.e2e && msg.kind !== "changed" && msg.kind !== "sealed") throw new HttpError(403, "an end-to-end encrypted space relays sealed live messages only (step S8)", { code: "live_e2e" });
     if (sp && !sp.e2e && msg.kind === "sealed") throw bad("sealed live messages are for end-to-end encrypted spaces");
-    const t = now();
-    const out = Object.assign({ member: auth.memberId, name: text(auth.member && auth.member.name, 80) }, msg, { at: t });
-    delete out.kind;
+  }
+  /** An editor's nudge that the stored data changed: one "changed" per space per 250 ms. → the streams it will reach. */
+  function nudge(auth) {
+    if (!coalesce.has(auth.ns)) { const tm = setTimeout(() => { coalesce.delete(auth.ns); fan(auth.ns, "changed", { by: auth.memberId, at: now() }, auth.memberId, false); }, 250); if (tm.unref) tm.unref(); coalesce.set(auth.ns, tm); }
+    return (streams.get(auth.ns) || new Set()).size;
+  }
+  /** Keep a member's latest presence or cursor, for the streams that open later. out: the message as the others get it. */
+  function remember(auth, msg, out) {
+    const m = state.get(auth.ns) || new Map(); const k = auth.memberId + "|" + msg.tab;
+    const e = m.get(k) || { member: auth.memberId }; e.at = out.at;
+    if (msg.kind === "cursor") e.cursor = out;
+    else if (msg.on) e.presence = out;
+    else { delete e.presence; delete e.cursor; }
+    if (e.presence || e.cursor) m.set(k, e); else m.delete(k);
+    if (m.size > STATE_MAX) m.delete(m.keys().next().value);
+    if (m.size) state.set(auth.ns, m); else state.delete(auth.ns);
+  }
+  /** A sync answer reaches only the member (and tab) that asked; never the sender itself. → the streams reached. */
+  function sendToOne(auth, kind, out, blind) {
+    const set = streams.get(auth.ns);
+    if (out.to === auth.memberId || !set || (blind && blind.has(out.to))) return 0;
     let n = 0;
-    if (msg.kind === "changed") {
-      // an editor's nudge: one "changed" per space per 250 ms
-      if (!coalesce.has(auth.ns)) { const tm = setTimeout(() => { coalesce.delete(auth.ns); fan(auth.ns, "changed", { by: auth.memberId, at: now() }, auth.memberId, false); }, 250); if (tm.unref) tm.unref(); coalesce.set(auth.ns, tm); }
-      n = (streams.get(auth.ns) || new Set()).size;
-    } else {
-      if (msg.kind === "presence" || msg.kind === "cursor") {
-        const m = state.get(auth.ns) || new Map(); const k = auth.memberId + "|" + msg.tab;
-        const e = m.get(k) || { member: auth.memberId }; e.at = t;
-        if (msg.kind === "presence") { if (msg.on) e.presence = out; else { delete e.presence; delete e.cursor; } }
-        else e.cursor = out;
-        if (e.presence || e.cursor) m.set(k, e); else m.delete(k);
-        if (m.size > STATE_MAX) m.delete(m.keys().next().value);
-        if (m.size) state.set(auth.ns, m); else state.delete(auth.ns);
-      }
-      // restricted projects: a message naming a record goes only to the members who may see it
-      const blind = out.rec && spaces.blindTo ? await spaces.blindTo(auth.ns, out.rec) : null;
-      if ((msg.kind === "sync" || msg.kind === "sealed") && out.to) {
-        // a sync answer reaches only the member (and tab) that asked; never the sender itself
-        const set = streams.get(auth.ns);
-        if (out.to !== auth.memberId && set && !(blind && blind.has(out.to))) for (const s of [...set]) if (s.member === out.to && (!out.toTab || s.tab === out.toTab) && write(s, msg.kind, out, true)) n++;
-      } else n = fan(auth.ns, msg.kind, out, auth.memberId, true, blind);
-    }
+    for (const s of [...set]) if (s.member === out.to && (!out.toTab || s.tab === out.toTab) && write(s, kind, out, true)) n++;
+    return n;
+  }
+  /** Hand a message on to the members it is for → the streams reached. */
+  async function relay(auth, msg, out) {
+    if (msg.kind === "changed") return nudge(auth);
+    if (msg.kind === "presence" || msg.kind === "cursor") remember(auth, msg, out);
+    // restricted projects: a message naming a record goes only to the members who may see it
+    const blind = out.rec && spaces.blindTo ? await spaces.blindTo(auth.ns, out.rec) : null;
+    if ((msg.kind === "sync" || msg.kind === "sealed") && out.to) return sendToOne(auth, msg.kind, out, blind);
+    return fan(auth.ns, msg.kind, out, auth.memberId, true, blind);
+  }
+  /** POST /v1/live: one message from a member to the others in the space. */
+  async function post(req, res, auth, send) {
+    const msg = await checkedMessage(auth, await readMessage(req, auth.id));
+    const sp = await spaces.load(auth.ns);
+    checkSealing(sp, msg);
+    const out = Object.assign({ member: auth.memberId, name: text(auth.member && auth.member.name, 80) }, msg, { at: now() });
+    delete out.kind;
+    const n = await relay(auth, msg, out);
     // R9-03: in an end-to-end space the count of streams reached would tell who is online: it is left out there
     return send(res, 202, sp && sp.e2e ? { ok: true } : { ok: true, delivered: n }, { "Cache-Control": "no-store" });
   }

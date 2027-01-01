@@ -22,7 +22,7 @@
  * Prints JSON (status: a short table first); exit 0 on success, 1 on an error, 2 on a usage error.
  *
  * Runners: runProxy(env, logger), runControl(env, logger) start the component and stop it gracefully on SIGTERM / SIGINT
- * (exit 0). Tests: test/cluster.test.js, test/cluster-control.test.js.
+ * (exit 0). Tests: test/cluster.test.js, test/cluster-control.test.js, test/cluster-api-routes.test.js.
  */
 const net = require("./net");
 
@@ -51,6 +51,55 @@ function parse(argv) {
   return { pos, opt };
 }
 
+/** An option's number: undefined when it was not given (or has no value), so the control node uses its own default. */
+const num = v => (v === undefined || v === true ? undefined : Number(v));
+const isTrue = v => v === true || v === "true";
+/** The fields `set-node` changes: only the options that were given; --standby none clears the standby. */
+function nodeChanges(opt) {
+  const set = {};
+  if (opt.state) set.state = opt.state;
+  if (opt.weight !== undefined) set.weight = num(opt.weight);
+  if (opt.url) set.url = opt.url;
+  if (opt.standby) set.standby = opt.standby === "none" ? null : opt.standby;
+  if (opt.dedicated !== undefined) set.dedicated = isTrue(opt.dedicated);
+  return set;
+}
+/** One node's line of the table `status` prints before its JSON. */
+function nodeLine(n) {
+  const member = n.health && n.health.member ? "(" + n.health.member + ")" : "";
+  return `${n.id.padEnd(16)} ${n.state.padEnd(9)} w=${n.weight} libraries=${n.libraries} load=${n.load} ready=${n.health ? n.health.ready : "?"} ${member}`;
+}
+/**
+ * The sub-commands: args: how many positional arguments it needs, options: the --options it needs (fewer of either: the
+ * usage text and exit code 2), run({call, pos, opt, out}): the call to the control node → the JSON to print.
+ */
+const COMMANDS = {
+  init: { options: ["node", "url"], run: ({ call, opt }) => call("POST", "/cluster/init", { node: opt.node, url: opt.url, standby: opt.standby || null }) },
+  "add-node": { args: 2, run: ({ call, pos, opt }) => call("POST", "/cluster/nodes", { id: pos[0], url: pos[1], standby: opt.standby || null, weight: num(opt.weight), dedicated: isTrue(opt.dedicated) }) },
+  "set-node": { args: 1, run: ({ call, pos, opt }) => call("POST", "/cluster/nodes/" + encodeURIComponent(pos[0]), nodeChanges(opt)) },
+  "remove-node": { args: 1, run: ({ call, pos, opt }) => call("DELETE", "/cluster/nodes/" + encodeURIComponent(pos[0]) + (opt.force ? "?force=1" : "")) },
+  status: { async run({ call, out }) { const r = await call("GET", "/cluster/status"); for (const n of r.nodes) out(nodeLine(n)); return r; } },
+  moves: { run: ({ call }) => call("GET", "/cluster/moves") },
+  history: { run: ({ call, opt }) => call("GET", "/cluster/history?n=" + (num(opt.n) || 50)) },
+  move: { args: 2, run: ({ call, pos, opt }) => call("POST", "/cluster/moves", { prefix: pos[0], to: pos[1], max: num(opt.max) }) },
+  drain: { args: 1, run: ({ call, pos }) => call("POST", "/cluster/drain", { node: pos[0] }) },
+  rebalance: { run: ({ call, opt }) => call("POST", "/cluster/rebalance", { maxMoves: num(opt["max-moves"]) || 10 }) },
+  cancel: { args: 1, run: ({ call, pos }) => call("POST", `/cluster/moves/${encodeURIComponent(pos[0])}/cancel`, {}) },
+  weight: { args: 2, run: ({ call, pos }) => call("POST", "/cluster/weight", { ns: pos[0], weight: pos[1] === "none" ? null : Number(pos[1]) }) },
+  place: { args: 1, run: ({ call, pos }) => call("POST", "/cluster/place", { ns: pos[0] }) },
+};
+/** The sub-command's row when it exists and was given what it needs, else null (a usage error). */
+function commandFor(cmd, pos, opt) {
+  const c = Object.hasOwn(COMMANDS, cmd) ? COMMANDS[cmd] : null;
+  return c && pos.length >= (c.args || 0) && (c.options || []).every(o => opt[o]) ? c : null;
+}
+/** Calls to the control node at base with the node token; any answer but 2xx throws with its status and error. */
+const controlCaller = (base, token) => async (method, p, body) => {
+  const r = await net.request(base + p, { method, token, body, timeoutMs: 600000, maxBytes: 1024 * 1024 * 1024 });
+  if (r.status < 200 || r.status > 299) throw new Error(`${r.status} ${(r.json && (r.json.error || r.json.code)) || r.text.slice(0, 200)}`);
+  return r.json;
+};
+
 /** `trellis-sync-server cluster …` → exit code. out / err: line printers (tests). */
 async function main(argv, env = process.env, out = s => console.log(s), err = s => console.error(s)) {
   const { pos, opt } = parse(argv);
@@ -58,36 +107,12 @@ async function main(argv, env = process.env, out = s => console.log(s), err = s 
   if (!cmd || cmd === "help" || opt.help) { (cmd ? out : err)(USAGE); return cmd ? 0 : 2; }
   const token = String(env.TRELLIS_PROXY_NODE_TOKEN || "");
   if (token.length < 32) { err("trellis-sync: set TRELLIS_PROXY_NODE_TOKEN (the cluster's node token) to talk to the control node"); return 2; }
+  const command = commandFor(cmd, pos, opt);
+  if (!command) { err(USAGE); return 2; }
   const base = String(opt.control || env.TRELLIS_CLUSTER_CONTROL_URL || "http://127.0.0.1:8788").replace(/\/+$/, "");
-  const call = async (method, p, body) => {
-    const r = await net.request(base + p, { method, token, body, timeoutMs: 600000, maxBytes: 1024 * 1024 * 1024 });
-    if (r.status < 200 || r.status > 299) throw new Error(`${r.status} ${(r.json && (r.json.error || r.json.code)) || r.text.slice(0, 200)}`);
-    return r.json;
-  };
-  const num = v => (v === undefined || v === true ? undefined : Number(v));
   let r;
-  try {
-    switch (cmd) {
-      case "init": if (!opt.node || !opt.url) { err(USAGE); return 2; } r = await call("POST", "/cluster/init", { node: opt.node, url: opt.url, standby: opt.standby || null }); break;
-      case "add-node": if (pos.length < 2) { err(USAGE); return 2; } r = await call("POST", "/cluster/nodes", { id: pos[0], url: pos[1], standby: opt.standby || null, weight: num(opt.weight), dedicated: opt.dedicated === true || opt.dedicated === "true" }); break;
-      case "set-node": {
-        if (pos.length < 1) { err(USAGE); return 2; }
-        const set = {}; if (opt.state) set.state = opt.state; if (opt.weight !== undefined) set.weight = num(opt.weight); if (opt.url) set.url = opt.url; if (opt.standby) set.standby = opt.standby === "none" ? null : opt.standby; if (opt.dedicated !== undefined) set.dedicated = opt.dedicated === true || opt.dedicated === "true";
-        r = await call("POST", "/cluster/nodes/" + encodeURIComponent(pos[0]), set); break;
-      }
-      case "remove-node": if (pos.length < 1) { err(USAGE); return 2; } r = await call("DELETE", "/cluster/nodes/" + encodeURIComponent(pos[0]) + (opt.force ? "?force=1" : "")); break;
-      case "status": r = await call("GET", "/cluster/status"); for (const n of r.nodes) out(`${n.id.padEnd(16)} ${n.state.padEnd(9)} w=${n.weight} libraries=${n.libraries} load=${n.load} ready=${n.health ? n.health.ready : "?"} ${n.health && n.health.member ? "(" + n.health.member + ")" : ""}`); break;
-      case "moves": r = await call("GET", "/cluster/moves"); break;
-      case "history": r = await call("GET", "/cluster/history?n=" + (num(opt.n) || 50)); break;
-      case "move": if (pos.length < 2) { err(USAGE); return 2; } r = await call("POST", "/cluster/moves", { prefix: pos[0], to: pos[1], max: num(opt.max) }); break;
-      case "drain": if (pos.length < 1) { err(USAGE); return 2; } r = await call("POST", "/cluster/drain", { node: pos[0] }); break;
-      case "rebalance": r = await call("POST", "/cluster/rebalance", { maxMoves: num(opt["max-moves"]) || 10 }); break;
-      case "cancel": if (pos.length < 1) { err(USAGE); return 2; } r = await call("POST", `/cluster/moves/${encodeURIComponent(pos[0])}/cancel`, {}); break;
-      case "weight": if (pos.length < 2) { err(USAGE); return 2; } r = await call("POST", "/cluster/weight", { ns: pos[0], weight: pos[1] === "none" ? null : Number(pos[1]) }); break;
-      case "place": if (pos.length < 1) { err(USAGE); return 2; } r = await call("POST", "/cluster/place", { ns: pos[0] }); break;
-      default: err(USAGE); return 2;
-    }
-  } catch (e) { err("trellis-sync: " + e.message); return 1; }
+  try { r = await command.run({ call: controlCaller(base, token), pos, opt, out }); }
+  catch (e) { err("trellis-sync: " + e.message); return 1; }
   out(JSON.stringify(r, null, 2));
   return 0;
 }

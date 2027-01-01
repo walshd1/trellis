@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const { startApp, TOKEN_A } = require("./helpers");
 const { tmpConfig, fakeTty, until, settle } = require("./cli-helpers");
 const { main } = require("../src/cli");
-const { renderFrame, keysOf, KEYS, HELP_LINES } = require("../src/cli/tui");
+const { renderFrame, keysOf, KEYS, HELP_LINES, LIST_KEYS } = require("../src/cli/tui");
 const term = require("../src/cli/term");
 
 describe("CLI-T full-screen terminal UI", () => {
@@ -137,14 +137,40 @@ describe("CLI-T full-screen terminal UI", () => {
     assert.ok(!lines.join("").includes("\x1b[31m"));
   });
 
+  test("CLI-T-06 pages, the report switcher's own keys, editing and leaving a prompt, scrolling and closing the details", async () => {
+    for (const title of ["Keys one", "Keys two", "Keys three"]) await h.api("POST", "/v1/tasks", { body: { title, props: { status: "next", priority: 3 } } });
+    const t = start({ columns: 90, rows: 12 });
+    const shown = re => until(() => re.test(t.screenText())), key = async k => { t.type(k); await settle(); };
+    await shown(/Keys one/);
+    const top = t.output.screen()[2];
+    await key("\x1b[6~"); await key("\x1b[5~"); assert.equal(t.output.screen()[2], top, "a page down and a page up");
+    await key("\x1b[F"); await key("\x1b[A"); await key("\x1b[H"); assert.equal(t.output.screen()[2], top, "the last row, one up, the first again");
+    // the report switcher: j and k move the mark (not past the ends), esc, q and r close it
+    for (const close of ["\x1b", "q", "r"]) { await key("r"); assert.match(t.screenText(), /› 1  next/); await key(close); assert.doesNotMatch(t.screenText(), /─ Reports/); }
+    await key("r"); await key("k"); assert.match(t.screenText(), /› 1  next/); await key("j"); assert.match(t.screenText(), /› 2 /); await key("z"); assert.match(t.screenText(), /› 2 /);
+    await key("k"); await key("\r"); await shown(/trellis · Next · \d+ tasks?/);
+    // a prompt: characters, backspace, ctrl-u, a key with no meaning there, esc; Enter on an empty line does nothing
+    await key("ahello"); assert.match(t.screenText(), /^Add: hello$/m); await key("\x7f"); assert.match(t.screenText(), /^Add: hell$/m);
+    await key("\x1b[A"); assert.match(t.screenText(), /^Add: hell$/m); await key("\x15"); assert.match(t.screenText(), /^Add: $/m);
+    await key("\r"); assert.match(t.screenText(), /q quit/); await key("m"); assert.match(t.screenText(), /^Modify: $/m); await key("\x1b"); assert.match(t.screenText(), /q quit/);
+    // the question before a delete: esc leaves without a word, any other key says it was not deleted
+    await key("x"); await shown(/\(y\/n\)/); await key("\x1b"); assert.doesNotMatch(t.screenText(), /\(y\/n\)|Not deleted/);
+    await key("x"); await key("q"); assert.match(t.screenText(), /Not deleted\./);
+    // the details pane: J and K scroll it, esc closes it and clears the message
+    await key("\r"); const head = t.screenText(); await key("J"); assert.notEqual(t.screenText(), head); await key("K"); assert.equal(t.screenText(), head); await key("K"); assert.equal(t.screenText(), head);
+    await key("\x1b"); assert.doesNotMatch(t.screenText(), /Not deleted|UUID/);
+    await key("u"); await shown(/\d+ tasks?/);
+    await key("x"); await key("y"); await shown(/Deleted task/);
+    t.type("\x04"); assert.equal(await t.done, 0);
+  });
+
   test("CLI-T-05 every key the list view handles is in the one key table, so the help overlay lists it", () => {
-    const src = require("node:fs").readFileSync(require.resolve("../src/cli/tui.js"), "utf8");
-    const body = src.slice(src.indexOf("    switch (k) {"), src.indexOf("    draw();\n  }"));
-    const handled = [...body.matchAll(/case "([^"]+)":/g)].map(m => m[1]);
+    const handled = Object.keys(LIST_KEYS);
     const aliases = new Set(["ctrl-c", "ctrl-d", "ctrl-l", "esc"]); // quit, refresh and close aliases named in the header
     const listed = new Set(KEYS.flatMap(e => e.keys));
-    assert.ok(handled.length > 15, "the switch was found");
+    assert.ok(handled.length > 15, "the key handlers were found");
     for (const k of handled) assert.ok(listed.has(k) || aliases.has(k), "key not in KEYS: " + k);
+    for (const k of listed) assert.equal(typeof LIST_KEYS[k], "function", "key in KEYS without a handler: " + k);
     assert.equal(HELP_LINES.length, KEYS.length);
     for (const e of KEYS) assert.ok(HELP_LINES.some(l => l.startsWith(e.show || e.keys[0])), e.keys[0]);
   });

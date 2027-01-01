@@ -282,85 +282,107 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
     if (scoped && require("./cluster/net").plainHttpOk(req, config)) return true; // the node token: a private address too
     return LOOPBACK.test(String(clientIp(req) || "").replace(/^\[|\]$/g, ""));
   }
+  /**
+   * Who may read the replica API: a standby with the replica token, or a cluster's node with the node token, which reads
+   * exactly one namespace (?ns=<64 hex>): its manifest, its changes and its files, nothing else. → {scopeNs: that
+   * namespace, or null for a standby}, or null after the request was refused.
+   */
+  function replicaReader({ req, res, url, send, refuse, ip }) {
+    if (!replicaOn) { send(res, 404, { error: "not found" }); return null; }
+    if (fails.over(ip)) return refuse(429, { error: "too many failed replica sign-ins; try again later" }, { "Retry-After": String(Math.ceil(fails.retryAfterMs(ip) / 1000) || 60) });
+    if (replicaRate.exceeded(ip)) return refuse(429, { error: "too many replica requests" }, { "Retry-After": "60" });
+    const m = /^Bearer\s+(\S{32,512})\s*$/.exec(req.headers.authorization || "");
+    const scoped = !!m && !!nodeToken && safeEqual(m[1], nodeToken);
+    const scopeNs = scoped ? String(url.searchParams.get("ns") || "") : null;
+    if (scoped && !/^[a-f0-9]{64}$/.test(scopeNs)) return refuse(400, { error: "the node token reads one namespace: send ns", code: "bad_ns" });
+    if (!replicaTransportOk(req, scoped)) return refuse(403, { error: "replication needs https (or a loopback address, or TRELLIS_SYNC_REPLICA_ALLOW_HTTP=1 on a trusted network)", code: "https_required" });
+    if (!scoped && (!m || !config.replicaToken || !safeEqual(m[1], config.replicaToken))) {
+      fails.hit(ip);
+      auditNow("replica.fail", { result: "fail", reason: m ? "token" : "missing" });
+      return refuse(401, { error: "missing or invalid replica token" }, { "WWW-Authenticate": 'Bearer realm="trellis-replica"' });
+    }
+    return { scopeNs };
+  }
+  /** Note a reader's request; the first one after 10 minutes of silence is audited (replica.connect). */
+  function noteReader(req, ip) {
+    const last = seen.get(ip) || 0; const t = nowMs();
+    if (t - last > 10 * 60 * 1000) auditNow("replica.connect", { standby: String(req.headers["x-trellis-standby"] || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40) || undefined });
+    seen.set(ip, t); if (seen.size > 1000) seen.delete(seen.keys().next().value);
+  }
+  /** GET changes?since=&instance=&wait=: the change feed after a sequence number (a long poll of up to MAX_WAIT_MS). */
+  async function replicaChanges({ req, res, q, hdr, scopeNs, send, refuse }) {
+    const since = Number(q.get("since")); const inst = String(q.get("instance") || "");
+    const wait = Math.min(MAX_WAIT_MS, Math.max(0, Number(q.get("wait")) * 1000 || 0));
+    const scope = o => { if (scopeNs && o.changes) o.changes = o.changes.filter(c => c.path.startsWith(scopeNs + "/")); return o; }; // seq: the last entry looked at, kept or not
+    const fd = feed; // stop() (draining) closes the feed and clears it; a long poll in progress answers from this one
+    let out = scope(fd.since(since, inst));
+    if (!out.resync && !out.changes.length && wait > 0 && out.seq === since) {
+      let closed = false; req.on("close", () => { closed = true; });
+      await fd.wait(since, wait);
+      if (closed) { res.destroy(); return; }
+      out = scope(fd.since(since, inst));
+    }
+    if (role !== "primary") { refuse(503, { error: "this server is fenced", code: "fenced", epoch: epochState.epoch }); return; }
+    send(res, 200, out, hdr);
+  }
+  /** GET manifest: every file with its hash as NDJSON, ended by a line with the count. */
+  async function replicaManifest({ res, hdr, scopeNs }) {
+    res.writeHead(200, Object.assign({ "Content-Type": "application/x-ndjson; charset=utf-8" }, hdr));
+    res.write(JSON.stringify({ epoch: epochState.epoch, instance, seq: feed.seq() }) + "\n");
+    let count = 0;
+    try {
+      for await (const f of feed.manifest(scopeNs || "")) {
+        if (res.destroyed) return;
+        count++;
+        if (!res.write(JSON.stringify(f) + "\n")) await new Promise(r => { res.once("drain", r); res.once("close", r); });
+      }
+    } catch (e) { // a file that could not be read: no end line, so the standby sees a cut-short manifest and tries again
+      log("warn", "replica manifest cut short", { code: String(e.code || "error") }); res.destroy(); return;
+    }
+    res.end(JSON.stringify({ end: true, count }) + "\n");
+  }
+  /** GET file?path=: one file of the data directory (never through a symbolic link, never outside the scope). */
+  async function replicaFile({ req, res, q, hdr, scopeNs, refuse }) {
+    const HAF = require("./ha-feed");
+    const rel = q.get("path");
+    const abs = HAF.safeRel(rel) && (!scopeNs || String(rel).startsWith(scopeNs + "/")) ? HAF.resolveInside(dir, rel) : null;
+    if (!abs) { refuse(400, { error: "invalid path", code: "bad_path" }); return; }
+    let fh;
+    try { fh = await fsp.open(abs, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0)); }
+    catch (e) { refuse(404, { error: "no such file" }); return; }
+    try {
+      const st = await fh.stat();
+      if (!st.isFile()) { refuse(404, { error: "no such file" }); return; }
+      const buf = await fh.readFile();
+      const sha = crypto.createHash("sha256").update(buf).digest("hex");
+      res.writeHead(200, Object.assign({ "Content-Type": "application/octet-stream", "Content-Length": String(buf.length), "X-Trellis-Sha256": sha }, hdr));
+      res.end(req.method === "HEAD" ? undefined : buf);
+    } finally { await fh.close(); }
+  }
+  /** The routes below /v1/replica/. A new one must keep to scopeNs, or answer 404 when it is set. */
+  const REPLICA_ROUTES = {
+    status: ({ res, hdr, send }) => send(res, 200, Object.assign({ role, primary: true }, feed.stats()), hdr), // the feed's numbers only: also for a node
+    changes: replicaChanges,
+    manifest: replicaManifest,
+    file: replicaFile,
+  };
   /** /v1/replica/* → true when answered. */
   async function replicaRoute(req, res, url, send) {
     const p = url.pathname;
     if (p !== "/v1/replica" && !p.startsWith("/v1/replica/")) return false;
     const ip = String(clientIp(req) || "unknown");
     const hdr = { "Cache-Control": "no-store", "X-Trellis-Epoch": String(epochState.epoch) };
-    if (!replicaOn) { send(res, 404, { error: "not found" }); return true; }
-    if (fails.over(ip)) { send(res, 429, { error: "too many failed replica sign-ins; try again later" }, Object.assign({ "Retry-After": String(Math.ceil(fails.retryAfterMs(ip) / 1000) || 60) }, hdr)); return true; }
-    if (replicaRate.exceeded(ip)) { send(res, 429, { error: "too many replica requests" }, Object.assign({ "Retry-After": "60" }, hdr)); return true; }
-    const m = /^Bearer\s+(\S{32,512})\s*$/.exec(req.headers.authorization || "");
-    // the node token reads exactly one namespace (?ns=<64 hex>): its manifest, its changes and its files, nothing else
-    const scoped = !!m && !!nodeToken && safeEqual(m[1], nodeToken);
-    const scopeNs = scoped ? String(url.searchParams.get("ns") || "") : null;
-    if (scoped && !/^[a-f0-9]{64}$/.test(scopeNs)) { send(res, 400, { error: "the node token reads one namespace: send ns", code: "bad_ns" }, hdr); return true; }
-    if (!replicaTransportOk(req, scoped)) { send(res, 403, { error: "replication needs https (or a loopback address, or TRELLIS_SYNC_REPLICA_ALLOW_HTTP=1 on a trusted network)", code: "https_required" }, hdr); return true; }
-    if (!scoped && (!m || !config.replicaToken || !safeEqual(m[1], config.replicaToken))) {
-      fails.hit(ip);
-      auditNow("replica.fail", { result: "fail", reason: m ? "token" : "missing" });
-      send(res, 401, { error: "missing or invalid replica token" }, Object.assign({ "WWW-Authenticate": 'Bearer realm="trellis-replica"' }, hdr)); return true;
-    }
-    const last = seen.get(ip) || 0; const t = nowMs();
-    if (t - last > 10 * 60 * 1000) auditNow("replica.connect", { standby: String(req.headers["x-trellis-standby"] || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40) || undefined });
-    seen.set(ip, t); if (seen.size > 1000) seen.delete(seen.keys().next().value);
-    if (req.method !== "GET" && req.method !== "HEAD") { send(res, 405, { error: "GET only" }, hdr); return true; }
-    if (role !== "primary" || !feed) { send(res, 503, { error: role === "fenced" ? "this server is fenced" : "this server is not the primary", code: role === "fenced" ? "fenced" : "standby", epoch: epochState.epoch }, Object.assign({ "Retry-After": "30" }, hdr)); return true; }
-    const q = url.searchParams;
+    /** Answer with an error (→ null, so a caller can return it). */
+    const refuse = (status, body, headers = {}) => { send(res, status, body, Object.assign(headers, hdr)); return null; };
+    const reader = replicaReader({ req, res, url, send, refuse, ip });
+    if (!reader) return true;
+    noteReader(req, ip);
+    if (req.method !== "GET" && req.method !== "HEAD") { refuse(405, { error: "GET only" }); return true; }
+    if (role !== "primary" || !feed) { refuse(503, { error: role === "fenced" ? "this server is fenced" : "this server is not the primary", code: role === "fenced" ? "fenced" : "standby", epoch: epochState.epoch }, { "Retry-After": "30" }); return true; }
     const sub = p.slice("/v1/replica/".length);
-    if (sub === "status") { send(res, 200, Object.assign({ role, primary: true }, feed.stats()), hdr); return true; }
-    if (scopeNs && sub !== "changes" && sub !== "manifest" && sub !== "file") { send(res, 404, { error: "not found" }, hdr); return true; }
-    if (sub === "changes") {
-      const since = Number(q.get("since")); const inst = String(q.get("instance") || "");
-      const wait = Math.min(MAX_WAIT_MS, Math.max(0, Number(q.get("wait")) * 1000 || 0));
-      const scope = o => { if (scopeNs && o.changes) o.changes = o.changes.filter(c => c.path.startsWith(scopeNs + "/")); return o; }; // seq: the last entry looked at, kept or not
-      const fd = feed; // stop() (draining) closes the feed and clears it; a long poll in progress answers from this one
-      let out = scope(fd.since(since, inst));
-      if (!out.resync && !out.changes.length && wait > 0 && out.seq === since) {
-        let closed = false; req.on("close", () => { closed = true; });
-        await fd.wait(since, wait);
-        if (closed) { res.destroy(); return true; }
-        out = scope(fd.since(since, inst));
-      }
-      if (role !== "primary") { send(res, 503, { error: "this server is fenced", code: "fenced", epoch: epochState.epoch }, hdr); return true; }
-      send(res, 200, out, hdr); return true;
-    }
-    if (sub === "manifest") {
-      res.writeHead(200, Object.assign({ "Content-Type": "application/x-ndjson; charset=utf-8" }, hdr));
-      res.write(JSON.stringify({ epoch: epochState.epoch, instance, seq: feed.seq() }) + "\n");
-      let count = 0;
-      try {
-        for await (const f of feed.manifest(scopeNs || "")) {
-          if (res.destroyed) return true;
-          count++;
-          if (!res.write(JSON.stringify(f) + "\n")) await new Promise(r => { res.once("drain", r); res.once("close", r); });
-        }
-      } catch (e) { // a file that could not be read: no end line, so the standby sees a cut-short manifest and tries again
-        log("warn", "replica manifest cut short", { code: String(e.code || "error") }); res.destroy(); return true;
-      }
-      res.end(JSON.stringify({ end: true, count }) + "\n");
-      return true;
-    }
-    if (sub === "file") {
-      const HAF = require("./ha-feed");
-      const rel = q.get("path");
-      const abs = HAF.safeRel(rel) && (!scopeNs || String(rel).startsWith(scopeNs + "/")) ? HAF.resolveInside(dir, rel) : null;
-      if (!abs) { send(res, 400, { error: "invalid path", code: "bad_path" }, hdr); return true; }
-      let fh;
-      try { fh = await fsp.open(abs, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0)); }
-      catch (e) { send(res, 404, { error: "no such file" }, hdr); return true; }
-      try {
-        const st = await fh.stat();
-        if (!st.isFile()) { send(res, 404, { error: "no such file" }, hdr); return true; }
-        const buf = await fh.readFile();
-        const sha = crypto.createHash("sha256").update(buf).digest("hex");
-        res.writeHead(200, Object.assign({ "Content-Type": "application/octet-stream", "Content-Length": String(buf.length), "X-Trellis-Sha256": sha }, hdr));
-        res.end(req.method === "HEAD" ? undefined : buf);
-      } finally { await fh.close(); }
-      return true;
-    }
-    send(res, 404, { error: "not found" }, hdr); return true;
+    if (Object.hasOwn(REPLICA_ROUTES, sub)) await REPLICA_ROUTES[sub]({ req, res, q: url.searchParams, hdr, scopeNs: reader.scopeNs, send, refuse });
+    else refuse(404, { error: "not found" });
+    return true;
   }
 
   // mutate:begin ha-lease

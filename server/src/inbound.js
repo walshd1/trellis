@@ -88,61 +88,74 @@ const PASS = (why, o = {}) => Object.assign({ t: "any", why, pass: true }, o);
 
 const typeOf = v => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v);
 
+/* How a value is checked against each kind of schema (s.t): (s, v, path) → the value to use, or an InputError. Within a kind
+   the order of the checks decides which reason a wrong value is refused with. */
+/** A number of either kind: its type first, then its range. */
+const numberCheck = isOne => (s, v, path) => {
+  if (!isOne(v)) fail("type", fieldName(path));
+  if (v < s.min || v > s.max) fail("range", fieldName(path));
+  return v;
+};
+/** A passthrough. Its body may name the top-level fields its handler reads as text, a number or a boolean (s.scalars): an
+ *  object or an array there is refused here, by name, before the handler's String() could throw on it. */
+function checkAny(s, v, path) {
+  if (s.scalars && v && typeof v === "object" && !Array.isArray(v)) for (const k of s.scalars) if (v[k] !== null && typeof v[k] === "object") fail("type", fieldName(path.concat(k)));
+  return v;
+}
+function checkStr(s, v, path) {
+  if (typeof v !== "string") fail("type", fieldName(path));
+  if ((s.id ? CTRL_ANY : CTRL_TEXT).test(v)) fail("control_char", fieldName(path));
+  let out = v;
+  if (s.id || s.nfc) out = v.normalize("NFC");
+  if (out.length > s.max || out.length < s.min) fail("length", fieldName(path));
+  if (s.enum && !s.enum.includes(out)) fail("enum", fieldName(path));
+  if (s.re && !s.re.test(out)) fail("pattern", fieldName(path));
+  return out;
+}
+function checkArr(s, v, path) {
+  if (!Array.isArray(v)) fail("type", fieldName(path));
+  if (v.length > s.max || v.length < s.min) fail("size", fieldName(path));
+  return v.map((x, i) => check(s.item, x, path.concat(i)));
+}
+/** An object: its size and required keys first, then each key in the order it was sent; rebuilt with the keys that may pass. */
+function checkObj(s, v, path) {
+  if (typeOf(v) !== "object") fail("type", fieldName(path));
+  const keys = Object.keys(v);
+  if (keys.length > s.maxKeys) fail("size", fieldName(path));
+  for (const k of s.req) if (!Object.prototype.hasOwnProperty.call(v, k) || v[k] === undefined) fail("required", fieldName(path.concat(k)));
+  const out = {};
+  for (const k of keys) {
+    if (UNSAFE_KEYS.has(k)) fail("prototype_key", fieldName(path));
+    if (Object.prototype.hasOwnProperty.call(s.props, k)) { if (s.props[k].t !== "drop") out[k] = check(s.props[k], v[k], path.concat(k)); }
+    else if (s.extra === "drop") continue; // unknown keys are left out of what the handler gets (third-party automation fields)
+    else if (s.extra === true) out[k] = v[k];
+    else if (s.extra && typeof s.extra === "object") out[k] = check(s.extra, v[k], path.concat(k));
+    else fail("unknown_key", fieldName(path.concat(k)));
+  }
+  return out;
+}
+/** The first alternative that takes the value; when none does, the refusal that says most (any other than "type" first). */
+function checkOneOf(s, v, path) {
+  let first = null;
+  for (const a of s.alts) { try { return check(a, v, path); } catch (e) { if (!(e instanceof InputError)) throw e; if (!first || (first.reason === "type" && e.reason !== "type")) first = e; } }
+  throw first || new InputError("type", fieldName(path));
+}
+const CHECKS = {
+  any: checkAny,
+  nul: (s, v, path) => { if (v !== null) fail("type", fieldName(path)); return v; },
+  bool: (s, v, path) => { if (typeof v !== "boolean") fail("type", fieldName(path)); return v; },
+  int: numberCheck(Number.isSafeInteger),
+  num: numberCheck(v => typeof v === "number" && Number.isFinite(v)),
+  enum: (s, v, path) => { if (!s.values.includes(v)) fail("enum", fieldName(path)); return v; },
+  str: checkStr,
+  arr: checkArr,
+  obj: checkObj,
+  oneOf: checkOneOf,
+};
 /** Check value against schema s → the value to use (identifiers in NFC, objects rebuilt without prototype). */
 function check(s, v, path = []) {
-  switch (s.t) {
-    case "any":
-      // a passthrough body may name the top-level fields its handler reads as text, a number or a boolean: an object or
-      // an array there is refused here, by name, before the handler's String() could throw on it
-      if (s.scalars && v && typeof v === "object" && !Array.isArray(v)) for (const k of s.scalars) if (v[k] !== null && typeof v[k] === "object") fail("type", fieldName(path.concat(k)));
-      return v;
-    case "nul": if (v !== null) fail("type", fieldName(path)); return v;
-    case "bool": if (typeof v !== "boolean") fail("type", fieldName(path)); return v;
-    case "int":
-      if (!Number.isSafeInteger(v)) fail("type", fieldName(path));
-      if (v < s.min || v > s.max) fail("range", fieldName(path)); return v;
-    case "num":
-      if (typeof v !== "number" || !Number.isFinite(v)) fail("type", fieldName(path));
-      if (v < s.min || v > s.max) fail("range", fieldName(path)); return v;
-    case "enum": if (!s.values.includes(v)) fail("enum", fieldName(path)); return v;
-    case "str": {
-      if (typeof v !== "string") fail("type", fieldName(path));
-      if ((s.id ? CTRL_ANY : CTRL_TEXT).test(v)) fail("control_char", fieldName(path));
-      let out = v;
-      if (s.id || s.nfc) out = v.normalize("NFC");
-      if (out.length > s.max || out.length < s.min) fail("length", fieldName(path));
-      if (s.enum && !s.enum.includes(out)) fail("enum", fieldName(path));
-      if (s.re && !s.re.test(out)) fail("pattern", fieldName(path));
-      return out;
-    }
-    case "arr": {
-      if (!Array.isArray(v)) fail("type", fieldName(path));
-      if (v.length > s.max || v.length < s.min) fail("size", fieldName(path));
-      return v.map((x, i) => check(s.item, x, path.concat(i)));
-    }
-    case "obj": {
-      if (typeOf(v) !== "object") fail("type", fieldName(path));
-      const keys = Object.keys(v);
-      if (keys.length > s.maxKeys) fail("size", fieldName(path));
-      for (const k of s.req) if (!Object.prototype.hasOwnProperty.call(v, k) || v[k] === undefined) fail("required", fieldName(path.concat(k)));
-      const out = {};
-      for (const k of keys) {
-        if (UNSAFE_KEYS.has(k)) fail("prototype_key", fieldName(path));
-        if (Object.prototype.hasOwnProperty.call(s.props, k)) { if (s.props[k].t !== "drop") out[k] = check(s.props[k], v[k], path.concat(k)); }
-        else if (s.extra === "drop") continue; // unknown keys are left out of what the handler gets (third-party automation fields)
-        else if (s.extra === true) out[k] = v[k];
-        else if (s.extra && typeof s.extra === "object") out[k] = check(s.extra, v[k], path.concat(k));
-        else fail("unknown_key", fieldName(path.concat(k)));
-      }
-      return out;
-    }
-    case "oneOf": {
-      let first = null;
-      for (const a of s.alts) { try { return check(a, v, path); } catch (e) { if (!(e instanceof InputError)) throw e; if (!first || (first.reason === "type" && e.reason !== "type")) first = e; } }
-      throw first || new InputError("type", fieldName(path));
-    }
-    default: throw new Error("inbound: unknown schema type " + s.t);
-  }
+  if (!Object.hasOwn(CHECKS, s.t)) throw new Error("inbound: unknown schema type " + s.t);
+  return CHECKS[s.t](s, v, path);
 }
 
 /* --------------------------------------------------------------- generic JSON checks --------------------------------------------------------------- */
