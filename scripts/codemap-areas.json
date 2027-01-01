@@ -160,6 +160,10 @@
    "area": "notes",
    "note": "Mermaid diagrams (load, queue, size limit, SVG sanitising), loaded by js/notes/editor-core.js renderMermaid on the first diagram."
   },
+  "js/notes/editor-caret.js": {
+   "area": "notes",
+   "note": "The caret and selection helpers of the block editor (AFE._k.caret); first file of the Lazy group \"editor\"."
+  },
   "js/notes/editor.js": {
    "area": "notes",
    "note": "The editing part of the block editor (AFE.mount), the Lazy group \"editor\" of js/notes/editor-core.js."
@@ -522,6 +526,14 @@
   },
   "js/core/ids.js": {
    "area": "core"
+  },
+  "js/io/import-read.js": {
+   "area": "io",
+   "note": "CSV, dates, durations and RRULE for every importer (ImportRead); before js/io/importers.js."
+  },
+  "js/io/import-plan.js": {
+   "area": "io",
+   "note": "The plan an importer fills (ImportPlan); before js/io/importers.js."
   },
   "js/io/importers.js": {
    "area": "io"
