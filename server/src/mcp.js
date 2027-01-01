@@ -140,171 +140,232 @@ const rpcError = (id, code, message, data) => ({ jsonrpc: "2.0", id: id ?? null,
 const rpcResult = (id, result) => ({ jsonrpc: "2.0", id, result });
 const toolResult = (obj, isError = false) => ({ content: [{ type: "text", text: JSON.stringify(obj) }], structuredContent: obj, isError });
 
+/** A refusal a tool answers itself ({error, status}); without a status only the message. */
+const refuse = (error, status) => toolResult(status === undefined ? { error } : { error, status }, true);
+const NO_ID = "send `id`";
+const idOf = args => (typeof args.id === "string" ? args.id : "");
+const versionOf = args => (typeof args.expectedVersion === "string" ? args.expectedVersion : null);
+const queryOf = args => (typeof args.query === "string" ? args.query.slice(0, 1000) : "");
+/** A project-limited grant's set of project ids, or null. */
+const limitOf = grant => (grant && grant.projects && grant.projects.length ? new Set(grant.projects) : null);
+/** One page of a list and the cursor of the next one, bound to the filters f. */
+function pageOf(list, offset, limit, f) {
+  return { page: list.slice(offset, offset + limit), total: list.length, nextCursor: offset + limit < list.length ? makeCursor(offset + limit, f) : null };
+}
+/** The live task id; 404 when there is none or it is outside the secret's projects. */
+function taskWithin(s, id, lim) {
+  const t = T.getTask(s, id);
+  if (lim && !lim.has(t.projectId)) throw new T.HttpError(404, "task not found");
+  return t;
+}
+
+/* The state change of each tool that has one: (snapshot, task id, arguments, now) → what service.mutate gets back. A task
+   that is already in that state is not written again. */
+const unlessAlready = out => (out.already ? { __noWrite: true, value: out } : out);
+const STATE_CHANGES = {
+  trellis_complete_task: (s, id, args, n) => T.completeTask(s, id, n),
+  trellis_archive_task: (s, id, args, n) => ({ task: T.archiveTask(s, id, n) }),
+  trellis_reopen_task: (s, id, args, n) => unlessAlready(T.reopenTask(s, id, args.status, n)),
+  trellis_restore_task: (s, id, args, n) => unlessAlready(T.restoreTask(s, id, n)),
+};
+
+/** The task fields of a trellis_add_task call, as POST /v1/tasks reads them (handlers/records.js), the project limit
+ *  included → {made, explicitStatus}. */
+function newTaskFields(s, n, { args, lim, grant, quick }) {
+  const { fields, explicitStatus = false } = quick ? T.fieldsFromQuickAdd(s, args.input, n, { allowProjectCreation: !lim }) : { fields: { title: args.title.trim() } };
+  const extra = T.cleanTaskFields(pick(args, ADD_TASK_FIELDS), { allowTitle: false });
+  if (lim) {
+    const pid = extra.projectId !== undefined ? extra.projectId : fields.projectId;
+    if (!pid) extra.projectId = grant.projects[0];
+    else if (!lim.has(pid)) throw new T.HttpError(403, "this secret can't add tasks to that project");
+  }
+  return { made: Object.assign(fields, extra), explicitStatus: !!explicitStatus || "status" in extra };
+}
+
+/** What is wrong with the arguments of trellis_list_tasks (view and dateField with their defaults), or null. */
+function listTasksProblem(args, view, dateField) {
+  if (!(view === "open" || view === "all" || T.STATUSES.includes(view))) return "unknown view";
+  if (dateField !== "due" && dateField !== "start") return "dateField is due or start";
+  for (const k of ["from", "to"]) if (args[k] !== undefined && !(typeof args[k] === "string" && DAY_RE.test(args[k]))) return `${k} is a day (YYYY-MM-DD)`;
+  if (args.projectId !== undefined && args.projectId !== null && typeof args.projectId !== "string") return "projectId is a project id or null";
+  return null;
+}
+/** Whether task t has a date in field dateField from day from to day to (either may be null). */
+function inDays(t, { dateField, from, to }) {
+  const d = typeof t[dateField] === "string" ? t[dateField].slice(0, 10) : "";
+  return !!d && (!from || d >= from) && (!to || d <= to);
+}
+
+/**
+ * What each tool does: name → async ({ns, args, lim, grant}) → a tool result. args is an object, lim the secret's projects
+ * (a Set, or null for all). The scopes are checked before (handleMessage); a handler holds itself to lim. Every tool of
+ * NEEDS has one (MSC-02).
+ */
+function createToolHandlers(service, integrations) {
+  const changeState = name => async ({ ns, args, lim }) => {
+    const id = idOf(args);
+    if (!id) return refuse(NO_ID, 400);
+    const ver = versionOf(args);
+    const r = await service.mutate(ns, (s, n) => {
+      const cur = s.tasks && Object.hasOwn(s.tasks, id) ? s.tasks[id] : null; // in Trash too: trellis_restore_task
+      if (!cur || (lim && !lim.has(cur.projectId))) throw new T.HttpError(404, "task not found");
+      if (name !== "trellis_restore_task") T.checkVersion(cur, ver);
+      return STATE_CHANGES[name](s, id, args, n);
+    });
+    return toolResult(Object.assign({ ok: true, version: T.taskVersion(r.task) }, r));
+  };
+  const changedTask = r => toolResult(Object.assign({ ok: true, version: T.taskVersion(r.task) }, r, { task: withOrigin(r.task) }));
+  const isFields = f => !!f && typeof f === "object" && !Array.isArray(f);
+
+  return Object.freeze({
+    async trellis_get_data({ ns }) {
+      const { snapshot, etag } = await service.getData(ns);
+      return toolResult(Object.assign({}, snapshot, { etag }));
+    },
+    async trellis_put_data({ ns, args }) {
+      let snap = args.snapshot;
+      if (typeof snap === "string") { try { snap = safeJsonParse(snap); } catch { return refuse("snapshot is not valid JSON"); } }
+      else stripProtoKeys(snap);
+      if (snap && typeof snap === "object") { snap = Object.assign({}, snap); delete snap.etag; }
+      return toolResult(await service.putData(ns, snap, { hook: true, ifMatch: typeof args.ifMatch === "string" ? args.ifMatch : null })); // R11-04: the before-write hook checks it
+    },
+    async trellis_capture({ ns, args, lim, grant }) {
+      if (typeof args.text !== "string" || !args.text.trim()) return refuse("send `text`", 400);
+      if (args.text.length > MAX_TEXT) return refuse(`text is longer than ${MAX_TEXT} characters`, 413);
+      // a capture-only or project-limited secret: the text is the title as sent, not quick add (which can file the task
+      // into any project or create one), as for a capture-only API token on POST /v1/capture
+      const r = await service.capture(ns, { text: args.text, restricted: !!lim || !grant.scopes.includes("write") });
+      return toolResult({ ok: true, task: withOrigin(r.task) });
+    },
+    async trellis_search({ ns, args, lim }) {
+      const limit = pageLimit(args.limit);
+      const query = String(args.query || "").slice(0, 1000);
+      if (lim) { // a project-limited secret: only its projects and their tasks
+        const { snapshot } = await service.getPlain(ns);
+        const tasks = T.listTasks(snapshot, { query, all: true }).filter(t => lim.has(t.projectId)), projects = T.listProjects(snapshot, { query }).filter(p => lim.has(p.id));
+        return toolResult({ query, tasks: tasks.slice(0, limit).map(withOrigin), projects: projects.slice(0, limit), taskTotal: tasks.length, projectTotal: projects.length, taskLimit: limit, taskOffset: 0, projectLimit: limit, projectOffset: 0 });
+      }
+      const r = await service.search(ns, { query, taskLimit: limit, projectLimit: limit });
+      return toolResult(Object.assign({}, r, { tasks: r.tasks.map(withOrigin) }));
+    },
+    async trellis_sync_sources({ ns, args }) {
+      if (!integrations) return refuse("task sources aren't available on this server");
+      if (Array.isArray(args.sources)) { await integrations.checkSources(args.sources); await integrations.update(ns, c => { integrations.applyPatch(c, { sources: args.sources }); }); } // base URLs SSRF-checked
+      const r = await integrations.syncSources(ns, { only: Array.isArray(args.ids) ? args.ids : null });
+      return toolResult(Object.assign({ ok: true }, r, { sources: integrations.view(await integrations.load(ns)).sources }));
+    },
+    async trellis_notifications({ ns, args }) {
+      if (!integrations) return refuse("e-mail notifications aren't available on this server");
+      if (args.email && typeof args.email === "object") await integrations.update(ns, c => { integrations.applyPatch(c, { email: args.email }); });
+      const out = {};
+      try {
+        if (args.confirm) out.confirm = await integrations.confirmMail(ns, args.confirm);
+        if (args.verify) out.verify = await integrations.sendVerify(ns);
+        if (args.test) out.test = await integrations.testMail(ns);
+        if (args.digest) out.digest = await integrations.sendDigest(ns, { force: true });
+      } catch (e) { if (e.status) return refuse(e.message, e.status); throw e; } // 501: no SMTP on this server
+      const v = await integrations.viewOf(ns, await integrations.load(ns));
+      return toolResult(Object.assign({ ok: true, smtpConfigured: v.smtpConfigured, email: v.email }, out));
+    },
+    trellis_complete_task: changeState("trellis_complete_task"),
+    trellis_archive_task: changeState("trellis_archive_task"),
+    trellis_reopen_task: changeState("trellis_reopen_task"),
+    trellis_restore_task: changeState("trellis_restore_task"),
+    async trellis_add_task({ ns, args, lim, grant }) {
+      const quick = typeof args.input === "string" && !!args.input.trim();
+      if (!quick && (typeof args.title !== "string" || !args.title.trim())) return refuse("send `title` or quick-add `input`", 400);
+      if (quick && args.input.length > 2000) return refuse("input is too long", 400);
+      const steps = texts(args.checklist, "checklist", MAX_STEPS, 500);
+      const r = await service.mutate(ns, (s, n) => {
+        const { made, explicitStatus } = newTaskFields(s, n, { args, lim, grant, quick });
+        checkSection(s, made.projectId, made.sectionId);
+        if (steps) made.steps = steps.map(text => ({ id: T.newId(), text, done: false }));
+        return { task: T.createTask(s, made, n, { explicitStatus, by: "mcp" }) };
+      });
+      return toolResult({ ok: true, version: T.taskVersion(r.task), task: withOrigin(r.task) });
+    },
+    async trellis_update_task({ ns, args, lim }) { // as PATCH /v1/tasks/:id
+      const id = idOf(args), fields = args.fields;
+      if (!id) return refuse(NO_ID, 400);
+      if (!isFields(fields)) return refuse("send `fields` (an object)", 400);
+      const ver = versionOf(args);
+      return changedTask(await service.mutate(ns, (s, n) => {
+        const cur = taskWithin(s, id, lim);
+        if (lim && fields.projectId !== undefined && !lim.has(fields.projectId)) throw new T.HttpError(403, "this secret can't move tasks to that project");
+        T.checkVersion(cur, ver);
+        if (fields.sectionId !== undefined) checkSection(s, fields.projectId !== undefined ? fields.projectId : cur.projectId, fields.sectionId);
+        return T.patchTask(s, id, fields, n);
+      }));
+    },
+    async trellis_delete_task({ ns, args, lim }) { // as DELETE /v1/tasks/:id
+      const id = idOf(args);
+      if (!id) return refuse(NO_ID, 400);
+      return changedTask(await service.mutate(ns, (s, n) => { taskWithin(s, id, lim); return { task: T.deleteTask(s, id, n) }; }));
+    },
+    async trellis_add_project({ ns, args }) { // as POST /v1/projects
+      const names = texts(args.sections, "sections", MAX_SECTIONS, 200);
+      const fields = pick(args, ADD_PROJECT_FIELDS);
+      const p = await service.mutate(ns, (s, n) => { const pr = T.createProject(s, fields, n); addSections(pr, names); return pr; });
+      return toolResult({ ok: true, project: projectOut(p) });
+    },
+    async trellis_update_project({ ns, args }) { // as PATCH /v1/projects/:id
+      const names = texts(args.addSections, "addSections", MAX_SECTIONS, 200);
+      const id = idOf(args), fields = args.fields === undefined ? {} : args.fields;
+      if (!id) return refuse(NO_ID, 400);
+      if (!isFields(fields)) return refuse("`fields` is an object", 400);
+      const p = await service.mutate(ns, (s, n) => { const pr = T.patchProject(s, id, fields, n); addSections(pr, names); return pr; });
+      return toolResult({ ok: true, project: projectOut(p) });
+    },
+    async trellis_list_people({ ns, args }) {
+      const { snapshot } = await service.getPlain(ns);
+      return toolResult({ people: T.listPeople(snapshot, { deleted: args.deleted === true }) });
+    },
+    async trellis_list_tasks({ ns, args, lim }) {
+      const { view = "open", dateField = "due" } = args;
+      const problem = listTasksProblem(args, view, dateField);
+      if (problem) return refuse(problem, 400);
+      const query = queryOf(args);
+      const f = { view, projectId: args.projectId === undefined ? undefined : args.projectId || null, dateField, from: args.from || null, to: args.to || null, query, lim: lim ? [...lim].sort() : null };
+      const offset = readCursor(args.cursor, f), limit = pageLimit(args.limit);
+      const { snapshot } = await service.getPlain(ns);
+      let list = T.listTasks(snapshot, { query, status: view === "open" || view === "all" ? null : view, all: view === "all", projectId: f.projectId });
+      if (lim) list = list.filter(t => lim.has(t.projectId));
+      if (f.from || f.to) list = list.filter(t => inDays(t, f));
+      const { page, total, nextCursor } = pageOf(list, offset, limit, f);
+      return toolResult({ tasks: page.map(args.format === "detailed" ? withOrigin : brief), total, nextCursor });
+    },
+    async trellis_get_task({ ns, args, lim }) {
+      const id = idOf(args);
+      if (!id) return refuse(NO_ID, 400);
+      const { snapshot } = await service.getPlain(ns);
+      const t = taskWithin(snapshot, id, lim);
+      return toolResult({ task: withOrigin(t), version: T.taskVersion(t), origin: originOf(t) });
+    },
+    async trellis_list_projects({ ns, args, lim }) {
+      const query = queryOf(args);
+      const f = { query, lim: lim ? [...lim].sort() : null };
+      const offset = readCursor(args.cursor, f), limit = pageLimit(args.limit);
+      const { snapshot } = await service.getPlain(ns);
+      let list = T.listProjects(snapshot, { query });
+      if (lim) list = list.filter(p => lim.has(p.id));
+      const open = new Map(); for (const t of T.listTasks(snapshot, {})) if (t.projectId) open.set(t.projectId, (open.get(t.projectId) || 0) + 1);
+      const { page, total, nextCursor } = pageOf(list, offset, limit, f);
+      return toolResult({ projects: page.map(p => ({ id: p.id, name: p.name || "", status: p.status || null, areaId: p.areaId || null, openTasks: open.get(p.id) || 0, sections: sectionsOf(p) })), total, nextCursor });
+    },
+  });
+}
+
 function createMcpHandler(service, { integrations = null, audit = null } = {}) {
-  /** A project-limited grant's set of project ids, or null. */
-  const limitOf = grant => (grant && grant.projects && grant.projects.length ? new Set(grant.projects) : null);
+  const handlers = createToolHandlers(service, integrations);
+  /** Run a tool whose scopes were checked → its result; null for a tool that does not exist. A refusal (4xx) is a tool
+   *  error, a fault of the server is thrown. */
   async function callTool(ns, name, args, grant = FULL) {
+    const handler = typeof name === "string" && Object.hasOwn(handlers, name) ? handlers[name] : null;
+    if (!handler) return null;
     args = args && typeof args === "object" ? args : {};
     const lim = limitOf(grant);
-    try {
-      switch (name) {
-        case "trellis_get_data": {
-          const { snapshot, etag } = await service.getData(ns);
-          return toolResult(Object.assign({}, snapshot, { etag }));
-        }
-        case "trellis_put_data": {
-          let snap = args.snapshot;
-          if (typeof snap === "string") { try { snap = safeJsonParse(snap); } catch { return toolResult({ error: "snapshot is not valid JSON" }, true); } }
-          else stripProtoKeys(snap);
-          if (snap && typeof snap === "object") { snap = Object.assign({}, snap); delete snap.etag; }
-          return toolResult(await service.putData(ns, snap, { hook: true, ifMatch: typeof args.ifMatch === "string" ? args.ifMatch : null })); // R11-04: the before-write hook checks it
-        }
-        case "trellis_capture": {
-          if (typeof args.text !== "string" || !args.text.trim()) return toolResult({ error: "send `text`", status: 400 }, true);
-          if (args.text.length > MAX_TEXT) return toolResult({ error: `text is longer than ${MAX_TEXT} characters`, status: 413 }, true);
-          // a capture-only or project-limited secret: the text is the title as sent, not quick add (which can file the task
-          // into any project or create one), as for a capture-only API token on POST /v1/capture
-          const r = await service.capture(ns, { text: args.text, restricted: !!lim || !grant.scopes.includes("write") });
-          return toolResult({ ok: true, task: withOrigin(r.task) });
-        }
-        case "trellis_search": {
-          const limit = Number.isInteger(args.limit) ? Math.min(200, Math.max(1, args.limit)) : 50;
-          const query = String(args.query || "").slice(0, 1000);
-          if (lim) { // a project-limited secret: only its projects and their tasks
-            const { snapshot } = await service.getPlain(ns);
-            const tasks = T.listTasks(snapshot, { query, all: true }).filter(t => lim.has(t.projectId)), projects = T.listProjects(snapshot, { query }).filter(p => lim.has(p.id));
-            return toolResult({ query, tasks: tasks.slice(0, limit).map(withOrigin), projects: projects.slice(0, limit), taskTotal: tasks.length, projectTotal: projects.length, taskLimit: limit, taskOffset: 0, projectLimit: limit, projectOffset: 0 });
-          }
-          const r = await service.search(ns, { query, taskLimit: limit, projectLimit: limit });
-          return toolResult(Object.assign({}, r, { tasks: r.tasks.map(withOrigin) }));
-        }
-        case "trellis_sync_sources": {
-          if (!integrations) return toolResult({ error: "task sources aren't available on this server" }, true);
-          if (Array.isArray(args.sources)) { await integrations.checkSources(args.sources); await integrations.update(ns, c => { integrations.applyPatch(c, { sources: args.sources }); }); } // base URLs SSRF-checked
-          const r = await integrations.syncSources(ns, { only: Array.isArray(args.ids) ? args.ids : null });
-          return toolResult(Object.assign({ ok: true }, r, { sources: integrations.view(await integrations.load(ns)).sources }));
-        }
-        case "trellis_notifications": {
-          if (!integrations) return toolResult({ error: "e-mail notifications aren't available on this server" }, true);
-          if (args.email && typeof args.email === "object") await integrations.update(ns, c => { integrations.applyPatch(c, { email: args.email }); });
-          const out = {};
-          try {
-            if (args.confirm) out.confirm = await integrations.confirmMail(ns, args.confirm);
-            if (args.verify) out.verify = await integrations.sendVerify(ns);
-            if (args.test) out.test = await integrations.testMail(ns);
-            if (args.digest) out.digest = await integrations.sendDigest(ns, { force: true });
-          } catch (e) { if (e.status) return toolResult({ error: e.message, status: e.status }, true); throw e; } // 501: no SMTP on this server
-          const v = await integrations.viewOf(ns, await integrations.load(ns));
-          return toolResult(Object.assign({ ok: true, smtpConfigured: v.smtpConfigured, email: v.email }, out));
-        }
-        case "trellis_complete_task": case "trellis_archive_task": case "trellis_reopen_task": case "trellis_restore_task": {
-          const id = typeof args.id === "string" ? args.id : "";
-          if (!id) return toolResult({ error: "send `id`", status: 400 }, true);
-          const ver = typeof args.expectedVersion === "string" ? args.expectedVersion : null;
-          const r = await service.mutate(ns, (s, n) => {
-            const cur = s.tasks && Object.hasOwn(s.tasks, id) ? s.tasks[id] : null;
-            if (!cur || (lim && !lim.has(cur.projectId))) throw new T.HttpError(404, "task not found");
-            if (name !== "trellis_restore_task") T.checkVersion(cur, ver);
-            if (name === "trellis_complete_task") return T.completeTask(s, id, n);
-            if (name === "trellis_archive_task") return { task: T.archiveTask(s, id, n) };
-            const out = name === "trellis_reopen_task" ? T.reopenTask(s, id, args.status, n) : T.restoreTask(s, id, n);
-            return out.already ? { __noWrite: true, value: out } : out;
-          });
-          return toolResult(Object.assign({ ok: true, version: T.taskVersion(r.task) }, r));
-        }
-        case "trellis_add_task": {
-          const quick = typeof args.input === "string" && !!args.input.trim();
-          if (!quick && (typeof args.title !== "string" || !args.title.trim())) return toolResult({ error: "send `title` or quick-add `input`", status: 400 }, true);
-          if (quick && args.input.length > 2000) return toolResult({ error: "input is too long", status: 400 }, true);
-          const steps = texts(args.checklist, "checklist", MAX_STEPS, 500);
-          const r = await service.mutate(ns, (s, n) => { // as POST /v1/tasks (handlers/records.js), the project limit included
-            let fields, explicitStatus = false;
-            if (quick) ({ fields, explicitStatus } = T.fieldsFromQuickAdd(s, args.input, n, { allowProjectCreation: !lim })); else fields = { title: args.title.trim() };
-            const extra = T.cleanTaskFields(pick(args, ADD_TASK_FIELDS), { allowTitle: false });
-            if (lim) { const pid = extra.projectId !== undefined ? extra.projectId : fields.projectId; if (!pid) extra.projectId = grant.projects[0]; else if (!lim.has(pid)) throw new T.HttpError(403, "this secret can't add tasks to that project"); }
-            const made = Object.assign(fields, extra);
-            checkSection(s, made.projectId, made.sectionId);
-            if (steps) made.steps = steps.map(text => ({ id: T.newId(), text, done: false }));
-            return { task: T.createTask(s, made, n, { explicitStatus: !!explicitStatus || "status" in extra, by: "mcp" }) };
-          });
-          return toolResult({ ok: true, version: T.taskVersion(r.task), task: withOrigin(r.task) });
-        }
-        case "trellis_update_task": case "trellis_delete_task": {
-          const id = typeof args.id === "string" ? args.id : "";
-          if (!id) return toolResult({ error: "send `id`", status: 400 }, true);
-          const fields = args.fields;
-          if (name === "trellis_update_task" && (!fields || typeof fields !== "object" || Array.isArray(fields))) return toolResult({ error: "send `fields` (an object)", status: 400 }, true);
-          const ver = typeof args.expectedVersion === "string" ? args.expectedVersion : null;
-          const r = await service.mutate(ns, (s, n) => { // as PATCH and DELETE /v1/tasks/:id
-            const cur = T.getTask(s, id);
-            if (lim && !lim.has(cur.projectId)) throw new T.HttpError(404, "task not found");
-            if (name === "trellis_delete_task") return { task: T.deleteTask(s, id, n) };
-            if (lim && fields.projectId !== undefined && !lim.has(fields.projectId)) throw new T.HttpError(403, "this secret can't move tasks to that project");
-            T.checkVersion(cur, ver);
-            if (fields.sectionId !== undefined) checkSection(s, fields.projectId !== undefined ? fields.projectId : cur.projectId, fields.sectionId);
-            return T.patchTask(s, id, fields, n);
-          });
-          return toolResult(Object.assign({ ok: true, version: T.taskVersion(r.task) }, r, { task: withOrigin(r.task) }));
-        }
-        case "trellis_add_project": case "trellis_update_project": {
-          const adding = name === "trellis_add_project";
-          const names = texts(adding ? args.sections : args.addSections, adding ? "sections" : "addSections", MAX_SECTIONS, 200);
-          const id = typeof args.id === "string" ? args.id : "";
-          if (!adding && !id) return toolResult({ error: "send `id`", status: 400 }, true);
-          const fields = adding ? pick(args, ADD_PROJECT_FIELDS) : args.fields === undefined ? {} : args.fields;
-          if (!fields || typeof fields !== "object" || Array.isArray(fields)) return toolResult({ error: "`fields` is an object", status: 400 }, true);
-          const p = await service.mutate(ns, (s, n) => { // as POST and PATCH /v1/projects
-            const pr = adding ? T.createProject(s, fields, n) : T.patchProject(s, id, fields, n);
-            addSections(pr, names);
-            return pr;
-          });
-          return toolResult({ ok: true, project: projectOut(p) });
-        }
-        case "trellis_list_people": {
-          const { snapshot } = await service.getPlain(ns);
-          return toolResult({ people: T.listPeople(snapshot, { deleted: args.deleted === true }) });
-        }
-        case "trellis_list_tasks": {
-          const view = args.view === undefined ? "open" : args.view;
-          if (!(view === "open" || view === "all" || T.STATUSES.includes(view))) return toolResult({ error: "unknown view", status: 400 }, true);
-          const dateField = args.dateField === undefined ? "due" : args.dateField;
-          if (dateField !== "due" && dateField !== "start") return toolResult({ error: "dateField is due or start", status: 400 }, true);
-          for (const k of ["from", "to"]) if (args[k] !== undefined && !(typeof args[k] === "string" && DAY_RE.test(args[k]))) return toolResult({ error: `${k} is a day (YYYY-MM-DD)`, status: 400 }, true);
-          if (args.projectId !== undefined && args.projectId !== null && typeof args.projectId !== "string") return toolResult({ error: "projectId is a project id or null", status: 400 }, true);
-          const detailed = args.format === "detailed";
-          const query = typeof args.query === "string" ? args.query.slice(0, 1000) : "";
-          const f = { view, projectId: args.projectId === undefined ? undefined : args.projectId || null, dateField, from: args.from || null, to: args.to || null, query, lim: lim ? [...lim].sort() : null };
-          const offset = readCursor(args.cursor, f), limit = pageLimit(args.limit);
-          const { snapshot } = await service.getPlain(ns);
-          let list = T.listTasks(snapshot, { query, status: view === "open" || view === "all" ? null : view, all: view === "all", projectId: f.projectId });
-          if (lim) list = list.filter(t => lim.has(t.projectId));
-          if (f.from || f.to) list = list.filter(t => { const d = typeof t[dateField] === "string" ? t[dateField].slice(0, 10) : ""; return !!d && (!f.from || d >= f.from) && (!f.to || d <= f.to); });
-          const page = list.slice(offset, offset + limit);
-          return toolResult({ tasks: page.map(detailed ? withOrigin : brief), total: list.length, nextCursor: offset + limit < list.length ? makeCursor(offset + limit, f) : null });
-        }
-        case "trellis_get_task": {
-          const id = typeof args.id === "string" ? args.id : "";
-          if (!id) return toolResult({ error: "send `id`", status: 400 }, true);
-          const { snapshot } = await service.getPlain(ns);
-          const t = T.getTask(snapshot, id);
-          if (lim && !lim.has(t.projectId)) throw new T.HttpError(404, "task not found");
-          return toolResult({ task: withOrigin(t), version: T.taskVersion(t), origin: originOf(t) });
-        }
-        case "trellis_list_projects": {
-          const query = typeof args.query === "string" ? args.query.slice(0, 1000) : "";
-          const f = { query, lim: lim ? [...lim].sort() : null };
-          const offset = readCursor(args.cursor, f), limit = pageLimit(args.limit);
-          const { snapshot } = await service.getPlain(ns);
-          let list = T.listProjects(snapshot, { query });
-          if (lim) list = list.filter(p => lim.has(p.id));
-          const open = new Map(); for (const t of T.listTasks(snapshot, {})) if (t.projectId) open.set(t.projectId, (open.get(t.projectId) || 0) + 1);
-          const page = list.slice(offset, offset + limit).map(p => ({ id: p.id, name: p.name || "", status: p.status || null, areaId: p.areaId || null, openTasks: open.get(p.id) || 0, sections: sectionsOf(p) }));
-          return toolResult({ projects: page, total: list.length, nextCursor: offset + limit < list.length ? makeCursor(offset + limit, f) : null });
-        }
-        default:
-          return null;
-      }
-    } catch (e) {
+    try { return await handler({ ns, args, lim, grant }); }
+    catch (e) {
       if (e.status && e.status < 500) return toolResult(Object.assign({ error: e.message, status: e.status }, e.extra || {}), true);
       throw e;
     }
