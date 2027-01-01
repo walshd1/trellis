@@ -1513,6 +1513,16 @@
     "dim.*",
     "acs.*",
     "hl.*",
-    "rwd.*"
+    "rwd.*",
+    "gx.calOwn",
+    "gx.calMissing",
+    "gx.calMissingWhere",
+    "gx.calAddBack",
+    "gx.calClearDates",
+    "gt.noTarget",
+    "w13b.trashFar",
+    "w13b.trashHere",
+    "w5b.obsEmpty",
+    "ax.*"
   ]
 }

@@ -197,7 +197,7 @@
   .modal.dxh-modal{max-width:min(980px,96vw);width:96vw}
   .dxh-grid{display:grid;grid-template-columns:220px minmax(0,1fr);gap:12px;min-height:320px;max-height:62vh}
   .dxh-list{overflow-y:auto;display:flex;flex-direction:column;gap:2px;border-right:1px solid var(--line);padding-right:8px}
-  .dxh-day{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:8px 0 2px}
+  .dxh-day{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:8px 0 2px}
   .dxh-v{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:6px 8px;border-radius:6px}
   .dxh-v:hover{background:var(--surface-2)} .dxh-v.on{background:var(--accent-soft)}
   .dxh-dev{font-size:12px}.dxh-name{display:block;font-weight:600}.dxh-nameform{margin-block:8px;flex-wrap:wrap}.dxh-nameform .ctl{flex:1;min-inline-size:140px}.dxh-nameform .dxh-noteinp{flex:2}
@@ -208,7 +208,7 @@
   .dxh-same{color:var(--muted)}
   .dxh-add{background:color-mix(in srgb,var(--ok) 14%,transparent);border-left-color:var(--ok)}
   .dxh-del{background:color-mix(in srgb,var(--p1) 12%,transparent);border-left-color:var(--p1);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--p1) 60%,transparent)}
-  .dxh-tag{font-size:11px;text-transform:uppercase;color:var(--muted)}
+  .dxh-tag{font-size:12px;text-transform:uppercase;color:var(--muted)}
   .dxh-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
   .dxh-sum{margin:0 0 6px;font-size:12px}
   .dxh-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}

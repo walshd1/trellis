@@ -564,7 +564,7 @@
   .zkx-cbtns{flex-wrap:wrap}
   .zkx-blist{max-height:45vh;overflow:auto;margin:8px 0}
   .zkx-bp{cursor:pointer}
-  .zkx-bcard .zk-id{font-size:11px}
+  .zkx-bcard .zk-id{font-size:12px}
   .zkx-set{display:flex;flex-direction:column;gap:4px;margin:8px 0}
   .zkx-snip{border:1px solid var(--line);border-radius:8px;padding:8px;margin:8px 0;display:flex;flex-direction:column;gap:6px;min-width:0}
   .zkx-cssta{width:100%;font-size:13px;resize:vertical}

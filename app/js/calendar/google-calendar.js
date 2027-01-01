@@ -49,7 +49,8 @@ const GCalDirect = (() => {
             const q = new URLSearchParams({ timeMin: dayIso(lo), timeMax: dayIso(hi, true), singleEvents: "true", maxResults: "250", orderBy: "startTime" }); if (page) q.set("pageToken", page);
             const r = await G.http(f, `${root}?${q}`, { headers: bearer(tok) });
             out.push(...((r.json && r.json.items) || []).map(G.cal.normGoogle).filter(Boolean)); page = r.json && r.json.nextPageToken; n++;
-          } while (page && n < 20);
+          } while (page && n < 40);
+          if (page) throw G.cal.incomplete("Google Calendar");
           return out;
         });
       },

@@ -21,7 +21,7 @@
   const reload = async () => { W.hooks = await api("GET", "/v1/hooks"); flag(); refresh(); };
   /** The Settings section: reminders switch, the task menu note, and the capture setup (signing secret, secret address). */
   W.slackHTML = () => {
-    const intro = html`<p class="muted w10i-small">${IT("slkHelp", "With a Slack incoming webhook saved under Automation, your Trellis Sync server can also post reminders when they come due, and the task menu can send tasks to the channel. A Slack app of your own can add tasks from Slack with a slash command or a message action. Setup: docs/automation.md.")}</p>`;
+    const intro = html`<p class="muted w10i-small">${IT("slkHelp", "With a Slack incoming webhook saved under Automation, your Trellis Sync server can post reminders to Slack, and the task menu can send tasks there. A Slack app of your own can add tasks from Slack. Setup: docs/automation.md.")}</p>`;
     if (artifact()) return String(html`${intro}<p class="callout w10i-note">${IT("hooksArtifact", "Set this up from the installed web app or the Trellis apps, connected to your Trellis Sync server. The claude.ai page can't manage it.")}</p>`);
     const s = slack();
     if (!W.hooks) return String(html`${intro}<div class="fl-inline"><button type="button" class="btn" data-act="w10i-slk-load" ${W.busy.hooks ? "disabled" : ""}>${IT("hooksLoad", "Load automation settings from the server")}</button></div>${raw(msgHTML("slk"))}`);

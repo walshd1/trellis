@@ -94,7 +94,7 @@ const GROUPS = {
   tabs: { files: ["js/core/tab-writer.js"], always: true }, // no switch: one writer tab and change notices between tabs (js/sync/auto-sync.js; loaded when idle)
   acct: { files: ["js/sync/account.js"], always: true }, // no switch: hosted accounts (loaded when idle); does nothing unless the page's own server runs them (js/sync/devices.js)
   devices: { files: ["lib/device-auth.js", "js/sync/access-ui.js", "js/sync/devices-ui.js"] }, // core, no switch: the Devices section, pairing, removal notices (js/sync/devices.js)
-  a11y: { files: ["js/core/a11y.js"], always: true }, // no switch: dialog names and focus, row focus, the sync live region (js/core/ui-layout.js; loaded when idle)
+  a11y: { files: ["js/core/a11y.js", "js/core/a11y-rows.js"], always: true }, // no switch: dialog names and focus, row focus, the sync live region (js/core/ui-layout.js; loaded when idle)
   passcheck: { files: ["lib/common-passwords.js", "lib/pass-strength.js", "js/security/pass-ui.js"], always: true }, // no switch: the passphrase rules and meter (js/sync/sync-settings.js; loaded on the first keystroke in a new-passphrase field)
   trust: { files: ["lib/transport-sig.js", "js/sync/server-trust.js", "js/sync/server-trust-ui.js"], always: true }, // no switch: signed-answer checks and the server pin (js/sync/devices.js; loaded with the first Trellis Sync request)
   linkcheck: { files: ["js/notes/link-check.js"], always: true }, // no switch: a page's More → Check web links… (js/notes/docs-io.js; loaded on first use)
@@ -111,6 +111,7 @@ const GROUPS = {
   trackers: { files: ["js/integrations/tracker-sources.js"], always: true }, // Jira / OpenProject / Azure DevOps / Linear runners (js/integrations/task-sources.js)
   sources: { files: ["js/integrations/task-sources-run.js"], always: true }, // task source sync and its settings (js/integrations/task-sources.js)
   gmail: { files: ["js/integrations/gmail-capture.js"], always: true }, // Gmail capture on claude.ai (js/integrations/google-connectors.js)
+  ax: { files: ["js/settings/accessibility.js"], always: true }, // no switch: Settings → Accessibility (js/settings/theme-files.js)
   "theme-files": { files: ["js/settings/theme-files-ui.js"], always: true }, // font, custom theme and theme file settings (js/settings/theme-files.js)
   richnotes: { files: ["js/tasks/rich-text-edit.js"], always: true }, // the rich-text notes editor; "drawer" and "editor" need it (js/tasks/rich-text-editor.js)
   tour: { files: ["js/settings/quick-tour-ui.js"], always: true }, // the quick tour (js/settings/quick-tour.js)
@@ -249,7 +250,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     // Settings sections that left start-up (Lazy.settings): no switch; each loads when Settings first draws its section.
     const SECTIONS = ["checkins", "cues", "hostlock", "w10i-hooks", "io-backup", "w5b-imp", "mg-settings", "ox-hol", "w10i-push", "zk-settings", "w10u-display", "tt-pomo", "fx-url", "w5b-bg", "w5b-bm", "vx-track", "w11x-rot", "w10d-daterem", "plr-notif", "w5b-wl", "tt-lists", "w5b-wssync", "vx-badge", "fd-play", "ox-sync", "tw2", "w10d-push", "w11n", "twa", "dxr-editor", "fd-dates", "vx-logbook", "w5b-sandbox", "ox-forecast", "w9u-thkeys", "w5u-lists", "spv-add", "datefmt"];
     ok(await ev(ids => ids.every(id => Lazy.on(id) && !Lazy.list().find(g => g.id === id).key), SECTIONS), "Settings section groups: always on (no key; loaded when the section is first drawn)");
-    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(SECTIONS, ["rewards", "places", "zettelkasten", "docsorg", "filterbuilder", "database", "editor", "clarify", "review", "sweep", "flowsdata", "settingspage", "calendar", "coach", "cite", "slack", "omniproject", "workspace", "nextcloud", "gtasks", "devices", "acct", "tabs", "w5d-mail", "a11y", "passcheck", "trust", "zkview", "gantt", "linkcheck", "planeimport", "planepages"]).concat(PAGES)), "every group's when is covered above");
+    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(SECTIONS, ["rewards", "places", "zettelkasten", "docsorg", "filterbuilder", "database", "editor", "clarify", "review", "sweep", "flowsdata", "settingspage", "calendar", "coach", "cite", "slack", "omniproject", "workspace", "nextcloud", "gtasks", "devices", "acct", "tabs", "w5d-mail", "a11y", "ax", "passcheck", "trust", "zkview", "gantt", "linkcheck", "planeimport", "planepages"]).concat(PAGES)), "every group's when is covered above");
     ok(await ev(() => Lazy.on("nextcloud") && !Lazy.list().find(g => g.id === "nextcloud").key), "nextcloud: always on (no key; the Settings section, loaded on first use)");
     ok(await ev(() => Lazy.on("w5d-mail") && !Lazy.list().find(g => g.id === "w5d-mail").key), "w5d-mail: always on (no key; the e-mail notifications section, loaded on first use)");
     ok(await ev(() => Lazy.on("trust") && !Lazy.list().find(g => g.id === "trust").key), "trust: always on (no key; signed-answer checks and the server pin, loaded with the first Trellis Sync request)");

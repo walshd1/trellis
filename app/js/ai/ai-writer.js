@@ -974,7 +974,7 @@
 .afa-msg.user{align-self:flex-end;background:var(--accent-soft);white-space:pre-wrap}
 .afa-msg.assistant{align-self:flex-start;background:var(--surface);border:1px solid var(--line)}
 .afa-msg p{margin:4px 0}
-.afa-cite{font-size:11px;padding:1px 6px;margin:0 2px;vertical-align:1px}
+.afa-cite{font-size:12px;padding:1px 6px;margin:0 2px;vertical-align:1px}
 .afa-chat-form{display:flex;flex-direction:column;gap:6px}.afa-chat-form textarea{width:100%;resize:vertical}
 .afa-ov{margin:0 0 10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
 .afa-ov-h{display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px}.afa-ov-h .icon-btn{margin-left:auto}

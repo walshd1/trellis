@@ -162,7 +162,7 @@
       if (hasInbox(pid)) throw new Error(IT("inboxNo", "The Inbox project can't be shared. Move its tasks to another project and share that one."));
       const { ids } = treeOf(pid);
       const np = copyInto(pid, wsId);
-      if (!keep) trashProject(pid, true);
+      if (!keep) trashProject(pid, "here"); // moved, not deleted: copies in Google Tasks or Microsoft To Do stay
       const moved = !keep && !!(Store.get("projects", pid) || {}).deletedAt; // the toast says what happened
       const unpub = moved ? await unpublishTree(ids) : 0;
       closeModal(); V.busy = false;
@@ -729,15 +729,15 @@
   if (!X.test.noTimers) { setInterval(tick, T.test.pollMs); setTimeout(tick, 500); }
 
   addStyle(`
-.spc-files{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}.spc-file{display:inline-flex;align-items:center;gap:4px}.spc-thumb{max-width:160px;max-height:120px;border-radius:6px;display:block}.spc-code{background:var(--soft,#f4f4f4);padding:6px 8px;border-radius:6px;overflow:auto;margin:4px 0;white-space:pre-wrap}.spc-bq{border-inline-start:3px solid var(--line,#ccc);padding-inline-start:6px;display:inline-block}.spc-mdhelp{font-size:11px;margin:2px 0 0}.spc-attach{cursor:pointer}
+.spc-files{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}.spc-file{display:inline-flex;align-items:center;gap:4px}.spc-thumb{max-width:160px;max-height:120px;border-radius:6px;display:block}.spc-code{background:var(--soft,#f4f4f4);padding:6px 8px;border-radius:6px;overflow:auto;margin:4px 0;white-space:pre-wrap}.spc-bq{border-inline-start:3px solid var(--line,#ccc);padding-inline-start:6px;display:inline-block}.spc-mdhelp{font-size:12px;margin:2px 0 0}.spc-attach{cursor:pointer}
 .spc-share .spc-to{border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
 .spc-opt{display:flex;gap:8px;align-items:flex-start}.spc-opt input[type=radio]{margin-top:4px}
-.spc-av{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--av);color:#fff;font-size:10.5px;font-weight:650;flex:none}
+.spc-av{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--av);color:#fff;font-size:12px;font-weight:650;flex:none}
 .spc-asg-chip .spc-av{width:18px;height:18px;font-size:9px}
 .spc-dr-row{flex-wrap:wrap;gap:6px}
 .spc-chat{display:flex;flex-direction:column;gap:10px;max-width:760px}
 .spc-msgs{display:flex;flex-direction:column;gap:10px;max-height:62vh;overflow:auto;padding:4px 2px}
-.spc-msg{display:flex;gap:8px;align-items:flex-start}.spc-msg .spc-av{width:28px;height:28px;font-size:11px}
+.spc-msg{display:flex;gap:8px;align-items:flex-start}.spc-msg .spc-av{width:28px;height:28px;font-size:12px}
 .spc-mb{min-width:0;flex:1}.spc-text{white-space:normal;overflow-wrap:anywhere}
 .spc-mention{color:var(--accent);font-weight:600}::highlight(spc-mention){color:var(--accent);background-color:color-mix(in srgb,var(--accent) 14%,transparent)}
 .spc-quote{border-left:3px solid var(--line);padding-left:8px;font-size:12.5px;margin:2px 0;overflow-wrap:anywhere}

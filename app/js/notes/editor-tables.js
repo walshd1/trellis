@@ -247,7 +247,7 @@
   /* 4. Phone layout (AppFlowy bug 7): no block-handle gutter at <= 520 px; the + / grip handle sits at the right edge. */
   /* 6. Table extras */
   .afe-ed table.w9u-colres td,.afe-ed table.w9u-colres th,table.w9u-resizing,table.w9u-resizing *{cursor:col-resize}
-  .w9u-tgrip{position:absolute;z-index:3;width:20px;height:20px;padding:0;border:1px solid var(--line);border-radius:5px;background:var(--surface);color:var(--muted);font-size:11px;line-height:1;cursor:grab;opacity:.85}
+  .w9u-tgrip{position:absolute;z-index:3;width:20px;height:20px;padding:0;border:1px solid var(--line);border-radius:5px;background:var(--surface);color:var(--muted);font-size:12px;line-height:1;cursor:grab;opacity:.85}
   .w9u-tgrip:hover{color:var(--fg);opacity:1} .w9u-tgrip[hidden]{display:none}
   .w9u-tdrop{position:absolute;background:var(--accent);z-index:4;pointer-events:none}
   @media (pointer:coarse){.w9u-tgrip{display:none}}

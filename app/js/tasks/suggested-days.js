@@ -37,7 +37,7 @@
   addStyle(`
   .w5u-sugg{margin-top:10px}.w5u-sugg-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:6px}
   .w5u-day{display:flex;flex-direction:column;align-items:center;min-width:0;padding:5px 2px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--fg);font:inherit;font-size:12px;cursor:pointer;line-height:1.25}
-  .w5u-day b{font-size:14px}.w5u-day i{font-style:normal;font-size:10px;color:var(--ok)}.w5u-day.light{border-color:var(--ok)}.w5u-day.on{background:var(--accent-soft);border-color:var(--accent)}
+  .w5u-day b{font-size:14px}.w5u-day i{font-style:normal;font-size:12px;color:var(--ok)}.w5u-day.light{border-color:var(--ok)}.w5u-day.on{background:var(--accent-soft);border-color:var(--accent)}
   .w5u-small{font-size:12px}.w5u-grow{flex:1;min-width:0}
   `);
 })();

@@ -49,10 +49,12 @@ const setMap = (t, m, now) => { const ext = Object.assign({}, t.ext); if (m) ext
 const uidOf = t => (t.ext && t.ext.caldav && t.ext.caldav.uid) || `${t.id}@trellis`;
 const sameUrl = (a, b) => dropTrailingSlash(String(a || "")) === dropTrailingSlash(String(b || ""));
 
-/** The project a task list syncs with: the chosen one when live, else a live project with the list's name, else a new one. */
+const isLive = (s, id) => !!(id && s.projects && s.projects[id] && !s.projects[id].deletedAt && s.projects[id].status !== "archived");
+/** The project a task list syncs with: the chosen one, else a live project with the list's name, else a new one. null: the
+ *  chosen one was deleted or archived. The list then waits for another choice: taking a new project instead would make every
+ *  linked task look moved out of the list, and delete the whole list on the server. */
 function projectFor(s, cal, now) {
-  const live = id => id && s.projects && s.projects[id] && !s.projects[id].deletedAt && s.projects[id].status !== "archived";
-  if (live(cal.projectId)) return cal.projectId;
+  if (cal.projectId) return isLive(s, cal.projectId) ? cal.projectId : null;
   const name = String(cal.name || "Tasks").slice(0, 200);
   const ex = Object.values(s.projects || {}).find(p => !p.deletedAt && p.status !== "archived" && String(p.name).toLowerCase() === name.toLowerCase());
   return (ex || T.createProject(s, { name }, now)).id;
@@ -78,13 +80,25 @@ async function readChanges({ dav, cal }) {
     return { changed, removed: [], token: null, full: true };
   }
 }
-/** Read the changes of the list and the changed items. known: href → etag of the linked tasks. → {items, removed, token}. */
+/* A full listing that lacks many linked items at once is more often a list that could not be read (a share taken away, a server
+   being restored) than a clear-out. Nothing is deleted here until the next listing says the same. */
+const MISSING_MIN = 3;
+/** Whether the missing items may be deleted here: few of them, or as many as the listing before already lacked (cal.missing). */
+function missingIsSure({ cal, r }, missing, known) {
+  const many = missing.length >= MISSING_MIN && missing.length * 2 > known.size, sure = !many || cal.missing === missing.length;
+  cal.missing = many && !sure ? missing.length : 0;
+  if (!sure) r.held = missing.length;
+  return sure;
+}
+/** Read the changes of the list and the changed items. known: href → etag of the linked tasks. → {items, removed, token};
+ *  token null: read it in full again next time. */
 async function pull(run, known) {
   const { changed, removed, token, full } = await readChanges(run);
-  const missing = () => { const seen = new Set(changed.map(x => x.href)); return [...known.keys()].filter(h => !seen.has(h)); };
+  const seen = new Set(changed.map(x => x.href)), missing = full ? [...known.keys()].filter(h => !seen.has(h)) : [];
+  const sure = missingIsSure(run, missing, known);
   const want = changed.filter(x => !(x.etag && known.get(x.href) === x.etag)).map(x => x.href);
   const items = want.length ? await run.dav.multiget(run.cal.url, want) : [];
-  return { items, removed: full ? removed.concat(missing()) : removed, token };
+  return { items, removed: sure ? removed.concat(missing) : removed, token: sure ? token : null };
 }
 
 /** Apply one changed item of the list to snapshot s; all: its tasks, a new one is added to it. */
@@ -104,6 +118,19 @@ function applyItem(run, s, all, it, now) {
   }
   applyRemote(s, t, f, t.projectId || cal.projectId, now); r.updated++;
   link(t);
+}
+/** Whether t went to the Trash with the project its list had before: it lets go of its item, which stays on the server. */
+const letsGo = (cal, t) => !!(cal.movedFrom && cal.movedFrom !== cal.projectId && t.deletedAt && t.trashedWith);
+/** The list was given another project (cal.movedFrom: the one before): its tasks go along. Without this they would look moved
+ *  out of the list and be deleted on the server. Tasks trashed with the old project let go of their items, which stay. */
+function followProject(run, s, all, now) {
+  const { cal } = run, from = cal.movedFrom;
+  if (!from || from === cal.projectId) return;
+  for (const t of all) {
+    if (!isMine(run, t) || (t.projectId || t.prevProjectId) !== from) continue;
+    if (letsGo(cal, t)) setMap(t, null, now);
+    else if (!t.deletedAt) T.patchTask(s, t.id, { projectId: cal.projectId }, now);
+  }
 }
 /** An item is gone from the list: delete its task, unless it changed here since (then it is written again by the push). */
 function applyRemoval(run, s, all, href, now) {
@@ -195,26 +222,33 @@ function savePushed(run, s, results, now) {
 
 /**
  * Sync one task list. dav: an int-dav client; service: the sync service; acct: {id}; cal: {url, name, projectId, syncToken}
- * (projectId and syncToken are updated in place; the token at the end of a run that was not stopped). → counts.
+ * (projectId, syncToken, movedFrom and missing are updated in place; the token at the end of a run that was not stopped).
+ * → counts; paused: "project" when its project was deleted or archived; held: items missing at once, not deleted here yet.
  */
 async function syncTaskList({ dav, service, ns, acct, cal, clock = () => new Date() }) {
   const r = { pulled: 0, created: 0, updated: 0, deleted: 0, pushed: 0, createdRemote: 0, deletedRemote: 0, conflicts: 0, errors: [] };
   const run = { dav, acct, cal, r, nowMs: 0 };
   const { snapshot: before } = await service.getPlain(ns);
-  const known = new Map(); for (const t of Object.values(before.tasks || {})) if (isMine(run, t)) known.set(mapOf(t).href, mapOf(t).etag);
+  if (cal.projectId && !isLive(before, cal.projectId)) return Object.assign(r, { paused: "project" }); // nothing is read or written
+  const known = new Map(); for (const t of Object.values(before.tasks || {})) if (isMine(run, t) && !letsGo(cal, t)) known.set(mapOf(t).href, mapOf(t).etag);
   const { items, removed, token } = await pull(run, known);
   run.nowMs = clock().getTime();
   await service.mutate(ns, (s, now) => {
-    cal.projectId = projectFor(s, cal, now);
+    const pid = projectFor(s, cal, now); if (!pid) { run.stopped = true; return {}; } // deleted or archived during the read
+    cal.projectId = pid;
     const all = Object.values(s.tasks || {});
+    followProject(run, s, all, now);
     for (const it of items) applyItem(run, s, all, it, now);
     for (const href of removed) applyRemoval(run, s, all, href, now);
     return {};
   });
+  if (run.stopped) return Object.assign(r, { paused: "project" });
+  cal.movedFrom = null;
   const { snapshot } = await service.getPlain(ns);
+  if (!isLive(snapshot, cal.projectId)) return Object.assign(r, { paused: "project" });
   const results = await push(run, snapshot);
   if (results.length) await service.mutate(ns, (s, now) => { savePushed(run, s, results, now); return {}; });
-  if (token) cal.syncToken = token;
+  if (token || r.held) cal.syncToken = token;
   return r;
 }
 
@@ -310,7 +344,7 @@ async function syncEvents({ Sources, dav, service, ns, cal, events = {}, clock =
   for (const t of Object.values(snapshot.tasks || {})) { const m = t.ext && t.ext.nccal; copies.set(t.id, Object.assign({}, t, { gxCal: m && sameUrl(m.cal, cal.url) ? m : null })); }
   const queue = []; const now = clock();
   const importProjectId = events.importProjectId && projects[events.importProjectId] && !projects[events.importProjectId].deletedAt ? events.importProjectId : null;
-  const cfg = { inbox: !!events.inbox, importNew: !!events.importNew, importProjectId, calendarId: cal.url, pastDays: 30, futureDays: 365 };
+  const cfg = { inbox: !!events.inbox, importNew: !!events.importNew, importProjectId, calendarId: cal.url, pastDays: 30, futureDays: 365, purged: id => id in (snapshot.tombstones || {}) };
   const r = await Sources.cal.run({
     adapter: eventAdapter({ dav, calUrl: cal.url, clock }), tasks: [...copies.values()], projects, cfg, now,
     apply: {

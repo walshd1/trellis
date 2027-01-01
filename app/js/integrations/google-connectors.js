@@ -157,12 +157,12 @@ addStyle(`
 .gc-chip{display:flex;align-items:center;gap:4px;width:100%;min-width:0;font-size:12px;line-height:1.3;padding:2px 5px;border-radius:5px;border:1px dashed var(--line);background:transparent;color:var(--muted);text-decoration:none}
 .gc-chip .gc-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .gc-chip:hover,.gc-row:hover,.gc-block:hover{color:var(--fg);border-color:var(--muted)}
-.gc-more{font-size:11px;color:var(--muted)}
+.gc-more{font-size:12px;color:var(--muted)}
 .gc-day{margin-top:10px;display:flex;flex-direction:column;gap:4px}
 .gc-day .lbl{display:flex;align-items:center;gap:4px}
 .gc-row{display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px dashed var(--line);border-radius:8px;color:var(--muted);text-decoration:none;font-size:13px;min-width:0;overflow-wrap:anywhere}
 .gc-dated{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.gc-block{position:absolute;left:1px;right:1px;z-index:0;display:flex;align-items:flex-start;gap:4px;overflow:hidden;padding:2px 5px;border-radius:6px;border:1px dashed var(--muted);background:color-mix(in srgb,var(--surface-2) 70%,transparent);color:var(--muted);font-size:11px;line-height:1.25;text-decoration:none}
+.gc-block{position:absolute;left:1px;right:1px;z-index:0;display:flex;align-items:flex-start;gap:4px;overflow:hidden;padding:2px 5px;border-radius:6px;border:1px dashed var(--muted);background:color-mix(in srgb,var(--surface-2) 70%,transparent);color:var(--muted);font-size:12px;line-height:1.25;text-decoration:none}
 .gc-block span{overflow:hidden;text-overflow:ellipsis}
 @media (max-width:560px){.tc-cell .gc-chip{padding:0;height:6px;border:0;background:var(--muted);font-size:0;border-radius:3px;opacity:.5}.tc-cell .gc-chip svg{display:none}}
 `);

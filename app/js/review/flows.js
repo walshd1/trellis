@@ -96,7 +96,7 @@ const Flows = (() => {
 .fl-zero h2{margin-top:8px}
 .fl-prog{list-style:none;display:flex;gap:4px;padding:0;margin:4px 0 16px;overflow-x:auto;scrollbar-width:thin}
 .fl-prog li{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);padding:5px 10px 5px 5px;border-radius:999px;background:var(--surface-2);white-space:nowrap;flex:none}
-.fl-prog li span{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--surface);font-weight:600;font-size:11px}
+.fl-prog li span{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--surface);font-weight:600;font-size:12px}
 .fl-prog li.done span{background:var(--accent-soft);color:var(--accent)}
 .fl-prog li.on{background:var(--accent);color:var(--accent-ink)}
 .fl-prog li.on span{background:var(--accent-ink);color:var(--accent)}
@@ -210,7 +210,7 @@ const Flows = (() => {
   // js/settings/settings-page.js redraws the page; until it has loaded there is no Settings page on screen to redraw (the
   // BODY stub draws it once the group is in)
   window.refreshSettings = () => { if (F.refreshSettings) F.refreshSettings(); };
-  const SETTINGS_CATS = [["general", "sliders"], ["choices", "gear"], ["appearance", "sun"], ["quickadd", "plus"], ["focus", "focus"], ["reminders", "bell"], ["time", "clock"], ["calendar", "cal"], ["sync", "repeat"], ["integrations", "link"], ["ai", "spark"], ["data", "archive"], ["keyboard", "list"], ["about", "note"]];
+  const SETTINGS_CATS = [["general", "sliders"], ["choices", "gear"], ["appearance", "sun"], ["access", "person"], ["quickadd", "plus"], ["focus", "focus"], ["reminders", "bell"], ["time", "clock"], ["calendar", "cal"], ["sync", "repeat"], ["integrations", "link"], ["ai", "spark"], ["data", "archive"], ["keyboard", "list"], ["about", "note"]];
   const SEC_CAT = { home: "general", prio: "general", manage: "general", look: "appearance", appearance: "appearance", sidebar: "appearance", qa: "quickadd", focus: "focus", clarify: "focus", goal: "focus",
     rem: "reminders", pomo: "time", sp: "time", cal: "calendar", gcal: "calendar", sync: "sync", native: "sync", integrations: "integrations", email: "integrations", ai: "ai",
     life: "data", data: "data", import: "data", keys: "keyboard", about: "about", cho: "choices" };

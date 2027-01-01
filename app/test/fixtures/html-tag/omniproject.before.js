@@ -33,7 +33,7 @@
       <ul class="w10i-small" data-omni-projects>${c.projects.slice(0, 50).map(p => `<li><span class="mono">${esc(p.id)}</span> ${esc(p.name)} <span class="muted">${esc(p.via)}</span></li>`).join("")}</ul>`;
   }
   W.omniHTML = () => {
-    const intro = `<p class="muted w10i-small">${esc(IT("help", "OmniProject is a hub over your other project tools (Jira, ServiceNow, SAP and more). Connect it once and the work assigned to you there shows up here as linked tasks, with a link back and the tool's name. Trellis keeps only the title, status, due date and link, and refreshes them; nothing else is copied. Setup: docs/integrations/omniproject.md."))}</p>`;
+    const intro = `<p class="muted w10i-small">${esc(IT("help", "OmniProject connects Trellis to your other project tools (Jira, ServiceNow, SAP and more). Work assigned to you there shows up here as linked tasks. Trellis keeps only the title, status, due date and link, and refreshes them. Setup: docs/integrations/omniproject.md."))}</p>`;
     if (artifact()) return intro + `<p class="callout w10i-note">${esc(IT("artifact", "Set this up from the installed web app or the Trellis apps, connected to your Trellis Sync server."))}</p>`;
     const v = O.v;
     if (!v) return intro + `<div class="fl-inline"><button type="button" class="btn" data-act="omni-load" ${O.busy ? "disabled" : ""}>${esc(IT("load", "Load OmniProject settings from the server"))}</button></div>${msgHTML("omni")}`;

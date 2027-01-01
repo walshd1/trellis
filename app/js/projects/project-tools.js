@@ -31,16 +31,24 @@ ProjectTools = (() => {
     if (ids.some(id => S.route === "project-" + id)) go("projects");
     return n;
   }
-  /** Every delete entry calls this: asks (keep / Trash too / cancel) unless the setting or an empty project decides. */
+  const SERVICES = { mstodo: "Microsoft To Do", planner: "Microsoft Planner" };
+  /** The other services that lose their copy when tasks go to Trash here (two-way Google Tasks, To Do and Planner) → {count, names}. */
+  function elsewhereOf(tasks) {
+    const gt = (S.settings.gxTasks || {}).direction !== "import", names = new Set();
+    const linked = tasks.filter(t => { const n = t.gxTasks && gt ? "Google Tasks" : t.ext && !t.ext.removed ? SERVICES[t.ext.system] : ""; if (n) names.add(n); return !!n; });
+    return { count: linked.length, names: [...names].sort().join(", ") };
+  }
+  /** Every delete entry calls this: asks (keep / Trash too / cancel) unless the setting or an empty project decides. Tasks that
+   *  would be deleted in another service too are always asked about, with a choice that leaves them there. */
   function delProject(pid) {
     const p = S.projects[pid]; if (!p || p.deletedAt) return;
-    const n = liveOf(familyOf(pid)).length, m = S.settings.projectDeleteTasks;
-    if (!n || m === "keep" || m === "trash") return void trashProj(pid, m === "trash");
+    const tasks = liveOf(familyOf(pid)), n = tasks.length, m = S.settings.projectDeleteTasks, far = elsewhereOf(tasks);
+    if (!n || m === "keep" || (m === "trash" && !far.count)) return void trashProj(pid, m === "trash");
     const subs = projectDescendants(pid).length;
-    openModal(`<h2>${H(T("delQ", "Delete “{name}”?", { name: p.name }))}</h2><p class="sub">${subs ? H(T("delSubs", "{count, plural, one {Its sub-project goes to Trash too.} other {Its # sub-projects go to Trash too.}}", { count: subs })) + " " : ""}${H(T("delTasks", "{count, plural, one {It has one task.} other {It has # tasks.}} What should happen to them?", { count: n }))}</p>
-      <div class="stack"><button type="button" class="btn primary choice" data-act="w13b-del" data-id="${H(pid)}" data-v="keep">${ic("folder")}${H(T("keep", "Keep the tasks, without a project"))}</button><button type="button" class="btn danger" data-act="w13b-del" data-id="${H(pid)}" data-v="trash">${ic("trash")}${H(T("trash", "Move the tasks to Trash too"))}</button><button type="button" class="btn" data-act="close-modal">${H(L("common.cancel"))}</button></div>`);
+    openModal(`<h2>${H(T("delQ", "Delete “{name}”?", { name: p.name }))}</h2><p class="sub">${subs ? H(T("delSubs", "{count, plural, one {Its sub-project goes to Trash too.} other {Its # sub-projects go to Trash too.}}", { count: subs })) + " " : ""}${H(T("delTasks", "{count, plural, one {It has one task.} other {It has # tasks.}} What should happen to them?", { count: n }))}</p>${far.count ? `<p class="callout w13b-far">${H(T("farWarn", "Also in {names}: {count, plural, one {# task} other {# tasks}}. Moving tasks to Trash deletes them there too, unless you leave them there.", far))}</p>` : ""}
+      <div class="stack"><button type="button" class="btn primary choice" data-act="w13b-del" data-id="${H(pid)}" data-v="keep">${ic("folder")}${H(T("keep", "Keep the tasks, without a project"))}</button><button type="button" class="btn danger" data-act="w13b-del" data-id="${H(pid)}" data-v="trash">${ic("trash")}${H(far.count ? T("trashFar", "Move the tasks to Trash and delete them in {names}", far) : T("trash", "Move the tasks to Trash too"))}</button>${far.count ? `<button type="button" class="btn choice" data-act="w13b-del" data-id="${H(pid)}" data-v="here">${ic("trash")}${H(T("trashHere", "Move the tasks to Trash here, leave them in {names}", far))}</button>` : ""}<button type="button" class="btn" data-act="close-modal">${H(L("common.cancel"))}</button></div>`);
   }
-  ACT["w13b-del"] = (el, e, c) => { closeModal(); trashProj(c.id, c.v === "trash"); };
+  ACT["w13b-del"] = (el, e, c) => { closeModal(); trashProj(c.id, c.v === "here" ? "here" : c.v === "trash"); };
 
   /* ---------- settings (Settings → General) ---------- */
   const sel = (act, cur, opts) => `<select class="ctl" data-act-change="${act}" style="max-width:340px">${opts.map(([v, l]) => `<option value="${v}" ${cur === v ? "selected" : ""}>${H(l)}</option>`).join("")}</select>`;

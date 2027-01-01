@@ -59,5 +59,5 @@
     "plb-set": el => put(el.dataset.v, p => baselineTake(tasksOf(p), today()), T("saved", "Baseline saved")),
     "plb-clear": el => put(el.dataset.v, null, T("cleared", "Baseline cleared")),
   });
-  addStyle(`.plb-ctl{gap:6px;flex-wrap:wrap}.g-base{position:absolute;top:30px;height:3px;border-radius:2px;background:var(--fg);opacity:.45;pointer-events:auto}.g-drift{position:absolute;top:9px;font-size:11px;font-weight:600;white-space:nowrap;z-index:1}.g-drift.late{color:var(--p1)}.g-drift.early{color:var(--ok,#2e9e5b)}`);
+  addStyle(`.plb-ctl{gap:6px;flex-wrap:wrap}.g-base{position:absolute;top:30px;height:3px;border-radius:2px;background:var(--fg);opacity:.45;pointer-events:auto}.g-drift{position:absolute;top:9px;font-size:12px;font-weight:600;white-space:nowrap;z-index:1}.g-drift.late{color:var(--p1)}.g-drift.early{color:var(--ok,#2e9e5b)}`);
 })();

@@ -222,7 +222,7 @@ const AppLock = (() => {
     el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-labelledby", "lkT"); el.dir = H.dir || "auto";
     if (mode === "forgot") {
       el.setAttribute("aria-describedby", "lkWb");
-      el.innerHTML = `<div class="lk-box"><h1 id="lkT">${esc(LX("lock.wipeT", "Erase this device's data?"))}</h1><p id="lkWb">${esc(LX("lock.wipeBody", "Without the PIN, the only way back in is to erase everything Trellis keeps on this device: tasks, pages, files, settings and the sync setup. Copies on your sync server, in your sync folder or on other devices stay; set up sync again to get them back. This can't be undone."))}</p>
+      el.innerHTML = `<div class="lk-box"><h1 id="lkT">${esc(LX("lock.wipeT", "Erase this device's data?"))}</h1><p id="lkWb">${esc(LX("lock.wipeBody", "Without the PIN, the only way back in is to erase everything Trellis keeps on this device: tasks, pages, files, settings and the sync setup. Copies on your sync server or other devices stay. This can't be undone."))}</p>
         <div class="lk-row"><button type="button" class="btn" id="lkBack">${esc(L("common.cancel"))}</button><button type="button" class="btn danger" id="lkWipe">${esc(LX("lock.wipeGo", "Erase and start over"))}</button></div></div>`;
       /** @type {HTMLElement} */ (D.getElementById("lkBack")).onclick = () => { mode = "enter"; screen(); };
       /** @type {HTMLElement} */ (D.getElementById("lkWipe")).onclick = () => wipe();

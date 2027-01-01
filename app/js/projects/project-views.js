@@ -108,7 +108,7 @@
   .vx-pc-wd{font-size:12px;color:var(--muted);padding:2px 4px}
   .vx-pc-cell{min-height:92px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:4px;display:flex;flex-direction:column;gap:4px}
   .vx-pc-cell.out{opacity:.55}.vx-pc-cell.is-today{border-color:var(--accent)}.vx-pc-cell.vx-over{outline:2px dashed var(--accent)}
-  .vx-pc-d{font-size:11px;color:var(--muted)}.vx-pc-cell .vx-card{padding:4px 6px}.vx-pc-cell .vx-card .row-meta{display:none}
+  .vx-pc-d{font-size:12px;color:var(--muted)}.vx-pc-cell .vx-card{padding:4px 6px}.vx-pc-cell .vx-card .row-meta{display:none}
   .vx-pc-tray .vx-col{flex:1 1 auto;width:auto;max-height:none}
   .vx-notes{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
   .vx-note{cursor:pointer;display:flex;flex-direction:column;gap:6px;min-width:0}.vx-note h3{margin:0;font-size:15px;display:flex;gap:6px;align-items:center}.vx-note p{margin:0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}

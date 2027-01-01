@@ -128,7 +128,7 @@ const rows = ev => ev(() => [...document.querySelectorAll("#zk-results .zk-row .
     await search("memory"); ok(await ev(() => !!document.querySelector('.search-sub [data-act="w11s-save"]') && !!document.querySelector('.search-sub [data-act="w11s-syntax"]')), "Save search and Search syntax buttons on the search page");
     // the syntax help lives in js/notes/search-dialogs.js, loaded on first use, so the dialog opens a moment after the click
     await ev(() => document.querySelector('[data-act="w11s-syntax"]').click()); await p.waitForSelector(".w11s-help", { timeout: 10000 }); const help = await ev(() => document.querySelector(".w11s-help").innerText);
-    ok(/status:next/.test(help) && /Tasks only/.test(help) && /in:notes/.test(help) && /Saved filters keep the task filter syntax/.test(help), "the syntax help says where each syntax applies");
+    ok(/status:next/.test(help) && /Tasks only/.test(help) && /in:notes/.test(help) && /saved filters keep the task filter syntax/.test(help), "the syntax help says where each syntax applies");
   });
 
   /* W11S-04: the Ctrl+K palette lists notes found by the language, with a snippet; Enter opens one. */

@@ -224,6 +224,6 @@ if (typeof module === "object" && module.exports) module.exports = Places;
   .plc-svg .plc-bg{fill:var(--bg2,rgba(127,127,127,.08));stroke:var(--line,rgba(127,127,127,.3))}.plc-svg .plc-axis{stroke:var(--line,rgba(127,127,127,.25));stroke-dasharray:3 4}
   .plc-svg .plc-ring{fill:color-mix(in srgb,var(--accent,#3a7) 18%,transparent);stroke:var(--accent,#3a7);stroke-width:2}
   .plc-svg .plc-centre{fill:var(--accent,#3a7)}.plc-svg .plc-here{fill:var(--text,#222);stroke:var(--bg,#fff);stroke-width:2}
-  .plc-svg .plc-here.off{fill:none;stroke:var(--text,#222)}.plc-svg .plc-n{font-size:10px;fill:var(--muted,#888)}
+  .plc-svg .plc-here.off{fill:none;stroke:var(--text,#222)}.plc-svg .plc-n{font-size:12px;fill:var(--muted,#888)}
   `);
 })();

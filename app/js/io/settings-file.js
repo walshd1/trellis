@@ -210,7 +210,7 @@
       ${list(T("skipped"), p.skipped, true)}${list(LX("sf.unknown", "Ignored (not a setting Trellis imports)"), p.unknown, false)}
       <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(L("common.cancel"))}</button>${p.changes.length ? `<button type="button" class="btn primary" data-act="sf-apply">${esc(T("apply"))}</button>` : ""}</div>`;
   }
-  const CSS = ".sf-scroll{max-height:50vh;overflow:auto}.sf-tab{border-collapse:collapse;width:100%;font-size:13px;table-layout:fixed}.sf-tab .sf-c1{width:36%}.sf-tab .sf-ar{width:1.4em;padding:4px 0}.sf-tab th,.sf-tab td{text-align:start;vertical-align:top;padding:4px 6px;border-bottom:1px solid var(--line,#ddd4);overflow-wrap:anywhere}.sf-tab th{overflow-wrap:break-word}.sf-tab thead th{font-weight:600}.sf-k{font-size:11px;opacity:.75}.sf-more{margin:6px 0}.sf-more ul{margin:4px 0;padding-inline-start:18px;font-size:13px}";
+  const CSS = ".sf-scroll{max-height:50vh;overflow:auto}.sf-tab{border-collapse:collapse;width:100%;font-size:13px;table-layout:fixed}.sf-tab .sf-c1{width:36%}.sf-tab .sf-ar{width:1.4em;padding:4px 0}.sf-tab th,.sf-tab td{text-align:start;vertical-align:top;padding:4px 6px;border-bottom:1px solid var(--line,#ddd4);overflow-wrap:anywhere}.sf-tab th{overflow-wrap:break-word}.sf-tab thead th{font-weight:600}.sf-k{font-size:12px;opacity:.75}.sf-more{margin:6px 0}.sf-more ul{margin:4px 0;padding-inline-start:18px;font-size:13px}";
   /** Add the settings-file styles once. */
   function styles() { if (document.getElementById("sfCss")) return; const s = document.createElement("style"); s.id = "sfCss"; s.textContent = CSS; document.head.appendChild(s); }
   /** Read a picked settings file (at most 1 MB) and show its preview. */

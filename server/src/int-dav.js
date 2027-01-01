@@ -176,21 +176,35 @@ function createDavClient({ fetch: f, auth, maxItems = 5000 }) {
     const home = abs(pr[0].url, homeHref);
     return { principal, home, from, displayName: textOf(P(pr[0], NS.d, "displayname")) || null, calendars: await calendars(home) };
   }
-  /** RFC 6578 sync-collection: changes since token ("" = everything). */
+  /** RFC 6578 sync-collection: changes since token ("" = everything). A server may cut a long answer short (section 3.6: a 507
+   *  for the collection itself): the rest is then asked for with the token it gave, so "everything" is never a part of it. */
   async function syncCollection(url, token) {
+    const changed = new Map(), removed = new Set();
+    for (let page = 0, at = token; page < 200; page++) {
+      const r = await syncPage(url, at);
+      for (const x of r.changed) { removed.delete(x.href); changed.set(x.href, x); }
+      for (const h of r.removed) { changed.delete(h); removed.add(h); }
+      if (changed.size > maxItems) throw new DavError("too_many", "the calendar holds too many items");
+      if (!r.more) return { changed: [...changed.values()], removed: [...removed], token: r.token };
+      if (!r.token || r.token === at) break;
+      at = r.token;
+    }
+    throw new DavError("incomplete", "the server did not send the whole list");
+  }
+  /** One answer to sync-collection → {changed, removed, token, more: it was cut short}. */
+  async function syncPage(url, token) {
     const body = `<?xml version="1.0" encoding="utf-8"?><d:sync-collection xmlns:d="DAV:"><d:sync-token>${xmlEsc(token || "")}</d:sync-token><d:sync-level>1</d:sync-level><d:prop><d:getetag/></d:prop></d:sync-collection>`;
     const r = await f(url, { method: "REPORT", headers: Object.assign({ Depth: "1", "Content-Type": "application/xml; charset=utf-8" }, authH), body });
     if (r.status === 401) throw new DavError("needs_reauth", "the server refused the saved credentials", 401);
     if ((r.status === 403 || r.status === 409 || r.status === 400) && token) { const t = await r.text().catch(() => ""); if (t.indexOf("valid-sync-token") >= 0 || r.status === 409 || r.status === 400) throw new DavError("sync_token", "the server no longer knows the sync token", r.status); }
     if (r.status !== 207) throw new DavError("dav_http", `the server answered ${r.status} to sync-collection`, r.status);
     const list = parseMultistatus(await r.text());
-    const changed = [], removed = [];
+    const changed = [], removed = []; let more = false;
     for (const x of list) {
-      const href = abs(url, x.href); if (dropTrailingSlash(href) === dropTrailingSlash(url)) continue;
+      const href = abs(url, x.href); if (dropTrailingSlash(href) === dropTrailingSlash(url)) { more = more || x.status === 507; continue; }
       if (x.status === 404) removed.push(href); else changed.push({ href, etag: textOf(P(x, NS.d, "getetag")) || null });
     }
-    if (changed.length > maxItems) throw new DavError("too_many", "the calendar holds too many items");
-    return { changed, removed, token: list.syncToken };
+    return { changed, removed, token: list.syncToken, more };
   }
   const dataOf = x => { const d = P(x, NS.c, "calendar-data"); return d ? (d.text + d.children.map(textOf).join("")) : null; };
   /** RFC 4791 calendar-query for one component type (VTODO or VEVENT), optionally in a time range (UTC "YYYYMMDDTHHMMSSZ"). */

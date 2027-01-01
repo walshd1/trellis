@@ -12,7 +12,7 @@
    "add jira https://x.atlassian.net - => undef ; ops  ; toasts  ; hash #settings/integrations ; modal - | [] | {\"msg\":\"Enter the e-mail address of your Jira account.\",\"kind\":\"err\"}",
    "add jira https://x.atlassian.net me@x.test => undef ; ops  ; toasts  ; hash #settings/integrations ; modal - | [[\"jira\",\"me@x.test\",\"https://x.atlassian.net\"]] | {\"msg\":\"Source added. Press Sync now to import.\",\"kind\":\"ok\"}",
    "add github - ignored@x.test => undef ; ops  ; toasts  ; hash #settings/integrations ; modal - | [[\"jira\",\"me@x.test\",\"https://x.atlassian.net\"],[\"github\",\"ignored@x.test\",\"\"]] | {\"msg\":\"Source added. Press Sync now to import.\",\"kind\":\"ok\"}",
-   "section vx-ics p.muted.vx-note div.vx-feed form.hstack.vx-feed-add div #954b618",
+   "section vx-ics p.muted.vx-note div.vx-feed form.hstack.vx-feed-add div #97ebbdd7",
    "section w6d-planner p.muted #e4456283",
    "section tt-pomo div.fl-grid label.switch label.switch label.lbl #47797112",
    "section vx-badge label.lbl p.muted.vx-note label.lbl.w6u-bsoon #dbf67c70",

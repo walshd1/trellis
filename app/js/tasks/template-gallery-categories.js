@@ -116,7 +116,7 @@
 .w10a-gal-tools{display:flex;flex-direction:column;gap:6px;margin:8px 0}
 .w10a-gal-q{max-width:420px;width:100%}
 .w10a-gal-cats{flex-wrap:wrap}
-.w10a-gal-c{text-transform:uppercase;letter-spacing:.04em;font-size:10.5px}
+.w10a-gal-c{text-transform:uppercase;letter-spacing:.04em;font-size:12px}
 .w10a-gal-row{display:flex;gap:4px;align-items:stretch}.w10a-gal-row .choice{flex:1;min-width:0}
 .w10a-gal-modal .w7u-gal-pick{max-height:52vh;overflow:auto}
 .w10a-prev{max-height:52vh;overflow:auto}.w10a-prev .lbl{margin-top:8px}

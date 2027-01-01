@@ -86,7 +86,7 @@
 
   addStyle(`
   .w7u-small{font-size:12.5px;margin:4px 0}
-  .w7u-wknum{font-size:10.5px;color:var(--muted);font-family:var(--f-mono);line-height:1.2;white-space:nowrap}
+  .w7u-wknum{font-size:12px;color:var(--muted);font-family:var(--f-mono);line-height:1.2;white-space:nowrap}
   .tc-cell{position:relative}
   .w7u-wk-m{position:absolute;top:6px;inset-inline-end:5px;pointer-events:none}
   .tc-wk-head > .tc-gut:first-child{display:flex;align-items:center;justify-content:center}

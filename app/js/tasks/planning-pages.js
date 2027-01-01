@@ -84,7 +84,7 @@ addStyle(`
   .fc-strip-wrap{overflow-x:auto;margin:0 0 14px;padding-bottom:4px}
   .fc-strip{display:flex;gap:6px;min-width:max-content}
   .fc-day.fc-over .fc-n{color:var(--warn)}
-  .fc-wd{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  .fc-wd{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
   .fc-num{font-family:var(--f-display);font-size:18px;line-height:1.1}
   .fc-n{font-size:12px;font-weight:600}
   .fc-n.zero{color:var(--muted);font-weight:400}

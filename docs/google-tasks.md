@@ -51,7 +51,9 @@ attachments, comments, …) stays in Trellis and is never cleared by a sync.
   Google. New open Google tasks come into the project or Inbox; completed Google tasks are not imported.
 - **Deletes.** Moving a synced task to Trash deletes it in Google (its subtasks there move to the top level first, as Google
   would delete them with it); deleting a task in Google moves it to Trellis Trash. In import-only mode nothing is deleted in
-  Google.
+  Google. Deleting a *project* whose tasks are also in Google Tasks asks first, and can leave them in Google. When the project
+  a list syncs with is deleted or archived, the list's new tasks wait until you choose another project for it. A list too long
+  to read whole (over 10,000 tasks) stops with an error and changes nothing.
 - **Conflicts.** When both sides changed since the last sync, the newer change wins (Google's last-updated time against the
   task's) and the other version is written to the task's activity ("Google Tasks version (lost the conflict): …" or "Trellis
   version (lost the conflict): …"). A task edited in Trellis after it was deleted in Google is put back in Google.

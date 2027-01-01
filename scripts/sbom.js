@@ -13,7 +13,7 @@
  * What it lists (one component tree under the "trellis" application, every version from the repository's own pins):
  *   - web app: the libraries scripts/build-web.js VENDOR copies into the builds (SHA-384 from the SRI pins), and the files
  *     the app loads from a CDN on first use without vendoring them (KaTeX with its SRI from js/notes/editor-core.js, the
- *     DejaVu fonts of js/io/pdf-unicode-writer.js, the Google Fonts families of index.html / js/settings/look-and-feel.js);
+ *     DejaVu fonts of js/io/pdf-unicode-writer.js, the fonts of app/fonts/fonts.css);
  *   - npm: every package in package-lock.json, desktop/package-lock.json and mobile/package-lock.json (SHA-512 from the
  *     lockfile integrity; dev-only tooling has scope "excluded", the root devDependencies that build-web vendors are listed
  *     again under the web app with scope "required");
@@ -48,8 +48,6 @@ const prop = (name, value) => ({ name: `trellis:${name}`, value: String(value) }
 const npmPurl = (name, version) => `pkg:npm/${name.startsWith("@") ? "%40" + name.slice(1) : name}@${version}`;
 
 /* ---------- web app ---------- */
-/** Google Fonts family names in a css2 URL ("family=Inter:wght@400;500&family=…"). */
-const fontFamilies = url => [...String(url).matchAll(/family=([^:&]+)/g)].map(m => decodeURIComponent(m[1].replace(/\+/g, " ")));
 /** The web app's third-party code and assets: vendored libraries (scope required, or optional when the build may skip
  *  them) and CDN-loaded files that are never vendored. → components[] */
 function webComponents() {
@@ -86,10 +84,9 @@ function webComponents() {
   const dejavu = /dejavu-fonts-ttf@(\d+\.\d+\.\d+)/.exec(pdf);
   if (dejavu) out.push({ type: "file", "bom-ref": `web:dejavu-fonts-ttf@${dejavu[1]}`, name: "dejavu-fonts-ttf", version: dejavu[1], purl: npmPurl("dejavu-fonts-ttf", dejavu[1]), scope: "optional",
     properties: [prop("source", "fetched from jsDelivr when a PDF export needs non-Latin glyphs (js/io/pdf-unicode-writer.js); not vendored")] });
-  const fontUrls = [fs.readFileSync(at("app", "index.html"), "utf8"), fs.readFileSync(at("app", "js", "settings", "look-and-feel.js"), "utf8")]
-    .flatMap(s => [...s.matchAll(/https:\/\/fonts\.googleapis\.com\/css2\?[^"'\s]+/g)].map(m => m[0]));
-  for (const fam of [...new Set(fontUrls.flatMap(fontFamilies))].sort()) out.push({ type: "file", "bom-ref": `web:font:${fam}`, name: fam, scope: "optional",
-    externalReferences: [{ type: "distribution", url: "https://fonts.google.com/" }], properties: [prop("source", "Google Fonts stylesheet loaded by the page; not vendored")] });
+  const fontsCss = fs.readFileSync(at("app", "fonts", "fonts.css"), "utf8"); // its header names each family's npm package
+  for (const [, name, pkg, version] of fontsCss.matchAll(/^ \* ([A-Z][\w ]+): (@[\w-]+\/[\w-]+)@(\d+\.\d+\.\d+)$/gm)) out.push({ type: "file", "bom-ref": `web:font:${name}`, name, version, purl: npmPurl(pkg, version), scope: "optional",
+    licenses: [{ license: { id: "OFL-1.1" } }], properties: [prop("source", "app/fonts, shipped with the app")] });
   return out;
 }
 

@@ -48,7 +48,7 @@ const GTasks = (() => {
   /**
    * The Google Tasks API v1 adapter: {lists(), tasks(listId, updatedMin|null), insert(listId, body, {parent, previous}),
    * patch(listId, id, body), move(listId, id, {parent, previous}), remove(listId, id)}. opts: {fetch, auth ({with(fn(token))}),
-   * base (another API root, such as a local fake)}. Listings follow nextPageToken (100 per page, at most 50 pages).
+   * base (another API root, such as a local fake)}. Listings follow nextPageToken (100 per page, at most 100 pages; more than that is an error, never a shorter list).
    */
   function restAdapter({ fetch: f, auth, base = API } = {}) {
     const root = String(base || API).replace(/(?<!\/)\/+$/, "");
@@ -60,7 +60,8 @@ const GTasks = (() => {
       do {
         const r = await G.http(f, url + qs(Object.assign({}, params, page ? { pageToken: page } : {})), { headers: G.bearer(tok) });
         out.push(...((r.json && r.json.items) || [])); page = r.json && r.json.nextPageToken; n++;
-      } while (page && n < 50);
+      } while (page && n < 100);
+      if (page) throw { code: "incomplete", message: "A Google Tasks list holds more tasks than Trellis can read at once, so nothing was changed." }; // a cut-off full listing would make the rest look deleted
       return out;
     });
     const send = (method, url, body) => auth.with(async tok => (await G.http(f, url, { method, headers: J(tok), body: body === undefined ? undefined : JSON.stringify(body) })).json);
@@ -140,7 +141,7 @@ const GTasks = (() => {
   /** A linked task in Trellis' Trash: delete it in Google too. Import-only: the link stays, so it is not imported again. */
   async function removeTrashed({ adapter, listId, links, r, two }, t, x) {
     const m = t.gxTasks;
-    if (!two) return;
+    if (!two || (m.keep && m.keep === t.trashedWith)) return; // keep: trashed with its project, to stay in Google (trashProject)
     if (!(x && x.deleted)) {
       // Google deletes a task's subtasks with it: live linked subtasks move to the top level first
       for (const c of links.linkedNow()) if (!c.deletedAt && c.gxTasks.parent === m.id) { const y = await adapter.move(listId, c.gxTasks.id, {}); if (y && y.id) links.link(c.id, y); r.moved++; }
@@ -257,8 +258,8 @@ const GTasks = (() => {
     items.forEach(x => { cursor = Math.max(cursor, msOf(x.updated)); });
     const C = Object.assign({ listId, l, full, rById: new Map(items.map(x => [x.id, x])), links: listLinks(apply, listId, now), pending: new Set() }, env);
     await syncLinkedTasks(C);
-    importFresh(C, items);
-    if (two) await exportNew(C);
+    if (!l.noNew) importFresh(C, items);
+    if (two && !l.noNew) await exportNew(C);
     await syncOrder(C);
     settleSignatures(C);
     r.cursors[listId] = { since: cursor ? new Date(cursor).toISOString() : null, fullAt: full ? now : (l.fullAt || 0) };
@@ -266,7 +267,7 @@ const GTasks = (() => {
 
   /**
    * Run one sync of every list switched on in cfg ({direction: "two" | "import", lists: {listId: {on, target (project id;
-   * "" = Inbox), since, fullAt}}}) against adapter. apply performs the Trellis side: {tasks() → array, get(id), parent(id) →
+   * "" = Inbox), since, fullAt, noNew (its project is gone: linked tasks only)}}}) against adapter. apply performs the Trellis side: {tasks() → array, get(id), parent(id) →
    * parent id | null, create(fields) → task, patch(id, fields), complete(id), reopen(id), trash(id), setMap(id, map|null),
    * setParent(id, parentId|null), setOrder(id, n), log(id, field, from, to)}. Returns counts, errors and the new cursors
    * {listId: {since, fullAt}}. A sign-in, scope or network failure stops the run (thrown); other failures are counted.

@@ -19,6 +19,8 @@
    QA-11  security: private addresses blocked without an allow-list; API tokens refused; secrets never in answers; inputs checked
    QA-12  OIDC presets (ProConnect, Keycloak, Nextcloud): scopes, acr_values and the claims request; bad values refused
    QA-13  /v1/suites checklist
+   QA-15  a list whose project is archived, deleted or changed: nothing is deleted on the server
+   QA-16  a listing cut short is read to its end; many items missing at once wait for a second listing
    Run: cd server && node --test test/nextcloud.test.js */
 const { timeLimit } = require("./helpers"); // TST-14
 const { test, describe, before, after } = require("node:test");
@@ -377,5 +379,69 @@ describe("wave Q: security, presets, suites", () => {
     const out = rewriteEvent(ev, { title: "New" }, Date.UTC(2026, 11, 5));
     assert.ok(out.includes("SUMMARY:New") && !out.includes("SUMMARY:Old") && out.includes("SEQUENCE:3") && out.includes("ATTENDEE:mailto:sam@example.org") && out.includes("TRIGGER:-PT10M") && out.includes("DTSTART:20261210T090000"));
     assert.equal(normEvent("/x", ev.replace("UID:u1", "UID:u1\r\nRRULE:FREQ=DAILY")), null, "repeating events are left alone");
+  });
+});
+
+/* Silent deletions (two-way sync check, January 2027): each used to empty the list on the server, or the project here. */
+describe("CalDAV task lists: nothing is deleted without a deletion", () => {
+  /** A list of n items synced once → what the tests below use. */
+  async function synced(n, opts = {}) {
+    const nc = await startFakeNextcloud(), h = await startApp(ALLOW); nc.pageSize = opts.pageSize || 0;
+    const close = async () => { await h.close(); await nc.close(); };
+    try { return await setUp(nc, h, n, close); } catch (e) { await close(); throw e; }
+  }
+  async function setUp(nc, h, n, close) {
+    for (let i = 0; i < n; i++) nc.putItem("tasks", `r${i}.ics`, vtodo("r" + i, "Task " + i));
+    const a = await connect(h, nc), url = a.calendars.find(c => c.name === "Errands").url;
+    const set = c => h.api("PATCH", `/v1/nextcloud/accounts/${a.id}`, { body: { calendars: [Object.assign({ url }, c)] } });
+    assert.equal((await set({ mode: "tasks" })).status, 200);
+    const sync = async () => { const r = (await h.api("POST", "/v1/nextcloud/sync", { body: {} })).json.results[0].tasks[0]; assert.ok(!r.error, r.error); return r; };
+    await sync();
+    const x = { nc, h, set, sync, remote: () => nc.col("tasks").items.size, live: async () => (await tasks(h)).filter(t => !t.deletedAt), pid: (await projects(h)).find(p => p.name === "Errands").id, close };
+    assert.equal((await x.live()).length, n); return x;
+  }
+  const other = async (x, name) => (await x.h.api("POST", "/v1/projects", { body: { name } })).json.id;
+
+  for (const [what, act] of [["archived", x => x.h.api("PATCH", `/v1/projects/${x.pid}`, { body: { status: "archived" } })], ["deleted", x => x.h.api("DELETE", `/v1/projects/${x.pid}`)]]) test(`QA-15 the project of a list is ${what}: the list waits, then goes on with the project chosen next`, async () => {
+    const x = await synced(4);
+    try {
+      await act(x);
+      for (let i = 0; i < 2; i++) { const r = await x.sync(); assert.equal(r.paused, "project"); assert.equal(r.deletedRemote, 0); }
+      assert.equal(x.remote(), 4); assert.equal((await projects(x.h)).length, 1, "no new project either");
+      const q = await other(x, "Chosen"); await x.set({ projectId: q });
+      const r = await x.sync(); assert.equal(r.deletedRemote, 0); assert.equal(x.remote(), 4);
+      assert.deepEqual((await x.live()).map(t => t.projectId), [q, q, q, q], "the tasks go along, none twice");
+      const t = (await x.live())[0]; await x.h.api("DELETE", `/v1/tasks/${t.id}`); await x.sync(); assert.equal(x.remote(), 3, "a deletion still carries over");
+    } finally { await x.close(); }
+  });
+
+  test("QA-15 another project for a live list, and tasks trashed with their project: the server keeps every item", async () => {
+    const x = await synced(3);
+    try {
+      const q = await other(x, "Q"); await x.set({ projectId: q });
+      assert.equal((await x.sync()).deletedRemote, 0); assert.equal(x.remote(), 3); assert.ok((await x.live()).every(t => t.projectId === q));
+      // the app's "move the tasks to Trash too"
+      const d = (await x.h.api("GET", "/v1/data")).json, now = Date.now() + 5; d.projects[q].deletedAt = d.projects[q].updatedAt = now; for (const t of Object.values(d.tasks)) Object.assign(t, { deletedAt: now, updatedAt: now, trashedWith: q });
+      assert.ok((await x.h.api("PUT", "/v1/data", { body: d })).status < 300);
+      assert.equal((await x.sync()).paused, "project"); assert.equal(x.remote(), 3);
+      const z = await other(x, "Z"); await x.set({ projectId: z }); await x.sync();
+      assert.equal(x.remote(), 3); assert.equal((await x.live()).filter(t => t.projectId === z).length, 3, "the list is read into the new project");
+    } finally { await x.close(); }
+  });
+
+  test("QA-16 a listing cut short (507) is read to its end; nothing counts as deleted", async () => {
+    const x = await synced(9, { pageSize: 2 });
+    try { await x.set({ projectId: null }); await x.set({ projectId: x.pid }); const r = await x.sync(); assert.equal(r.deleted, 0); assert.equal((await x.live()).length, 9); } finally { await x.close(); }
+  });
+
+  test("QA-16 many items missing from a full listing wait for a second one that says the same; a few are deletions", async () => {
+    const x = await synced(5); x.nc.noSyncCollection = true;
+    try {
+      const col = x.nc.col("tasks"), kept = [...col.items]; await x.sync();
+      col.items.clear(); let r = await x.sync(); assert.equal(r.held, 5); assert.equal((await x.live()).length, 5);
+      for (const [k, v] of kept) col.items.set(k, v); r = await x.sync(); assert.equal(r.held, undefined); assert.equal((await x.live()).length, 5, "the list was back");
+      col.items.delete(kept[0][0]); await x.sync(); assert.equal((await x.live()).length, 4, "one missing item is a deletion");
+      col.items.clear(); await x.sync(); await x.sync(); assert.equal((await x.live()).length, 0, "missing twice: deleted here, in the Trash");
+    } finally { await x.close(); }
   });
 });

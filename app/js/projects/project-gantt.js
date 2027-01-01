@@ -225,7 +225,7 @@ addStyle(`
   .g-corner{flex:0 0 var(--gn);width:var(--gn);position:sticky;left:0;background:var(--surface-2);z-index:4;padding:6px 8px;font-weight:600;font-size:12px;display:flex;align-items:flex-end;border-right:1px solid var(--line)}
   .g-months{position:relative;height:20px}
   .g-days{position:relative;height:24px}
-  .g-day{position:absolute;top:0;width:30px;height:24px;font-size:10.5px;text-align:center;line-height:24px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .g-day{position:absolute;top:0;width:30px;height:24px;font-size:12px;text-align:center;line-height:24px;color:var(--muted);font-variant-numeric:tabular-nums}
   .g-day.g-wkd{text-align:start;box-sizing:border-box;padding-inline-start:3px;border-inline-start:1px solid var(--line);overflow:hidden}
   .g-day.wk{background:color-mix(in srgb,var(--line) 45%,transparent)}
   .g-day.today{color:var(--accent);font-weight:700}
@@ -249,7 +249,7 @@ addStyle(`
   .g-sum::before,.g-sum::after{content:"";position:absolute;top:-3px;width:12px;height:12px;background:var(--bc);transform:rotate(45deg)}
   .g-sum::before{left:-6px}
   .g-sum::after{right:-6px}
-  .g-off{position:absolute;top:9px;font-size:11px;color:var(--muted)}
+  .g-off{position:absolute;top:9px;font-size:12px;color:var(--muted)}
   .g-off.l{left:4px}
   .g-off.r{right:4px}
   .g-arrows{position:absolute;top:0;left:var(--gn);pointer-events:none;overflow:visible;z-index:2}

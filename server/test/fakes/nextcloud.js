@@ -15,7 +15,7 @@ const http = require("node:http");
 const crypto = require("node:crypto");
 
 function startFakeNextcloud({ user = "alex", loginName = "alex@example.org", appPassword = "app-pass-0123456789", talkSecret = "t".repeat(48), noSyncCollection = false } = {}) {
-  const fake = { calls: [], approved: false, revoked: false, talk: [], shares: [], files: new Map(), cols: new Map(), seq: 10, fileSeq: 100, appPassword, user, loginName, noSyncCollection, failPut: null };
+  const fake = { calls: [], approved: false, revoked: false, talk: [], shares: [], files: new Map(), cols: new Map(), seq: 10, fileSeq: 100, appPassword, user, loginName, noSyncCollection, failPut: null, pageSize: 0 };
   const tokenOf = n => `http://sabre.io/ns/sync/${n}`;
   const home = `/remote.php/dav/calendars/${user}/`;
   const addCol = (name, display, comps) => fake.cols.set(`${home}${name}/`, { display, comps, items: new Map(), log: [] });
@@ -81,6 +81,10 @@ function startFakeNextcloud({ user = "alex", loginName = "alex@example.org", app
           let since = 0;
           if (tok) { const n = /\/sync\/(\d+)$/.exec(tok); if (!n) return out(403, `<?xml version="1.0"?><d:error xmlns:d="DAV:"><d:valid-sync-token/></d:error>`, { "Content-Type": "application/xml" }); since = +n[1]; }
           const latest = new Map(); for (const l of col.log) if (l.ver > since) latest.set(l.href, l);
+          if (fake.pageSize && latest.size > fake.pageSize) { // RFC 6578 3.6: cut short, 507 for the collection, and a token for the rest
+            const part = [...latest].sort((a, z) => a[1].ver - z[1].ver).slice(0, fake.pageSize);
+            return xml(part.filter(([h]) => col.items.has(h)).map(([h]) => ok(h, `<d:getetag>${esc(col.items.get(h).etag)}</d:getetag>`)).join("") + `<d:response><d:href>${esc(P)}</d:href><d:status>HTTP/1.1 507 Insufficient Storage</d:status></d:response><d:sync-token>${tokenOf(part[part.length - 1][1].ver)}</d:sync-token>`);
+          }
           let b = "";
           for (const [href, l] of latest) b += l.gone || !col.items.has(href) ? (since ? `<d:response><d:href>${esc(href)}</d:href><d:status>HTTP/1.1 404 Not Found</d:status></d:response>` : "") : ok(href, `<d:getetag>${esc(col.items.get(href).etag)}</d:getetag>`);
           return xml(b + `<d:sync-token>${tokenOf(colMax(col))}</d:sync-token>`);

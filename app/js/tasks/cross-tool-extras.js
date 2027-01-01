@@ -381,7 +381,7 @@ addStyle(`
 .ev-group .group-h{gap:6px}.ev-list{display:flex;flex-direction:column}
 .ev-row{display:flex;align-items:center;gap:8px;padding:7px 12px;border-bottom:1px solid var(--line);color:var(--fg);text-decoration:none;font-size:14px;min-width:0;background:var(--surface-2)}
 .ev-row:last-child{border-bottom:0}.ev-row .i{color:var(--accent);flex:none}.ev-time{flex:none;font-size:12px;color:var(--muted);min-width:64px}
-.ev-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ev-src{flex:none;font-size:11px;color:var(--muted);max-width:30%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ev-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ev-src{flex:none;font-size:12px;color:var(--muted);max-width:30%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 a.ev-row:hover{background:var(--accent-soft)}.ev-bar{margin-bottom:6px}.group .ev-list{border-top:1px solid var(--line)}
 .up-range{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center}.up-range .lbl{display:inline-flex;align-items:center;gap:4px}.up-range input{max-width:150px}
 .acc-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.acc-sw{width:28px;height:28px;border-radius:50%;border:2px solid var(--surface);box-shadow:0 0 0 1px var(--line);cursor:pointer}

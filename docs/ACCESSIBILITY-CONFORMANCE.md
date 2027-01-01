@@ -51,11 +51,11 @@ separate axe smoke was added.
 | 1.4.1 Use of Color | A | Supported | Overdue and today dates carry an icon and text as well as colour; priorities have a label in the menu and the row; tags have their name. | Not verified (review) |
 | 1.4.2 Audio Control | A | Supported | No sound plays automatically for more than 3 seconds. The Focus timer's sounds and ambient sound start only when the user turns them on and have a stop / mute control. | Not verified |
 | 1.4.3 Contrast (Minimum) | AA | Supported | Theme colours meet 4.5:1; text derived from user-picked colours (tags, priorities, holidays, danger buttons) is clamped to a readable lightness (`inkColor` / `tagInk`); dimmed "later" rows use the muted text colour, not opacity. | axe `color-contrast` in every scenario, light and dark, every preset (KA11Y-01 … 04) |
-| 1.4.4 Resize Text | AA | Supported | Text is sized in rem / em and follows browser zoom; nothing clips at 200 %. | KA11Y-09 (200 % zoom, no horizontal scroll) |
+| 1.4.4 Resize Text | AA | Supported | The page follows the browser's own text size and its zoom, and Settings → Accessibility goes to 200 % on top; nothing clips. | KA11Y-09 (200 % zoom), AX-S06 |
 | 1.4.5 Images of Text | AA | Supported | No images of text; logos aside, all text is real text. | — |
 | 1.4.10 Reflow | AA | Supported | At 320 CSS px wide (400 % zoom) the layout switches to one column with a bottom tab bar and no page-level horizontal scroll. Tables and the whiteboard scroll inside their own region, which the criterion allows for two-dimensional content. | KA11Y-09 (400 % zoom) |
-| 1.4.11 Non-text Contrast | AA | Partially supported | Focus rings, check boxes and borders of inputs use theme colours chosen for 3:1. axe has no rule for this, so icons, borders and focus rings are not checked automatically, and no measurement across every preset has been done. | None (see Known gaps) |
-| 1.4.12 Text Spacing | AA | Not verified | Layout uses flexible boxes and no fixed heights on text containers, so increased line, paragraph, letter and word spacing should not clip text. Not tested with a text-spacing bookmarklet. | None |
+| 1.4.11 Non-text Contrast | AA | Partially supported | Fields and the search box have an edge of 3:1, in high contrast every line has. Icons, focus rings and every preset are not measured automatically. | AX-S07 |
+| 1.4.12 Text Spacing | AA | Partially supported | Settings → Accessibility offers the spacing values of this criterion for the whole app. Task lists and Settings keep their text; the calendar cuts some off. | AX-S09 |
 | 1.4.13 Content on Hover or Focus | AA | Partially supported | Popovers (filters, View options, menus) open on click, stay until dismissed and close with Esc. Some controls still rely on the native `title` tooltip, which browsers show on hover only and do not let users dismiss with Esc; the same text is in the accessible name. | None |
 
 ## Principle 2: Operable
@@ -64,18 +64,18 @@ separate axe smoke was added.
 | --- | --- | --- | --- | --- |
 | 2.1.1 Keyboard | A | Partially supported | Every page, dialog, task row, the sidebar, the command palette, quick add, view tabs, the calendar month grid and whiteboard shapes work from the keyboard. Drag-and-drop has keyboard alternatives for tasks (the drawer's column, status and date pickers). Exceptions: whiteboard connectors cannot be resized and rotating needs a pointer; the PDF viewer and graph view content are not keyboard-tested. | KA11Y-05, KA11Y-07, A11YG-02, A11YG-03 |
 | 2.1.2 No Keyboard Trap | A | Supported | Dialogs keep Tab inside on purpose and close with Esc; outline-mode Tab indents only from the row itself, and Esc leaves the list; on the whiteboard Esc (twice with a selection) leaves the board. | KA11Y-05 (Tab walk never gets stuck), KA11Y-06 |
-| 2.1.4 Character Key Shortcuts | A | Partially supported | Single-key shortcuts (j / k, e, a, …) work only when focus is not in a text field, and the rebindable ones can be remapped or cleared in Settings → Keyboard. Not every single-key shortcut is rebindable yet (not verified key by key). | None |
-| 2.2.1 Timing Adjustable | A | Partially supported | No task or form has a time limit. The idle app lock is opt-in, its minutes are chosen by the user, and locking loses no data. Toasts disappear after a few seconds; the undo they offer stays available from the keyboard (Ctrl/Cmd+Z) and the toast's text is also announced by the live region. | Not verified |
+| 2.1.4 Character Key Shortcuts | A | Supported | Settings → Accessibility → Turn off single-key shortcuts stops all of them outside fields; most can also be changed or cleared one by one in Settings → Keyboard. | AX-S04 |
+| 2.2.1 Timing Adjustable | A | Supported | No task or form has a time limit. Notices can stay 20 seconds, a minute or until closed. The idle app lock is opt-in, its minutes are chosen by the user, and locking loses no data. | AX-S05 |
 | 2.2.2 Pause, Stop, Hide | A | Supported | No auto-playing carousels or marquees; animations are short transitions, and with reduced motion none run. The Focus timer counts down only when started and can be paused. | KA11Y-09 (reduced motion) |
 | 2.3.1 Three Flashes or Below Threshold | A | Supported | Nothing flashes. | — |
-| 2.4.1 Bypass Blocks | A | Supported | "Skip to main content" is the first Tab stop and moves focus into the main landmark; landmarks and headings allow screen-reader navigation. | KA11Y-05, KA11Y-08 |
+| 2.4.1 Bypass Blocks | A | Supported | "Skip to main content" is the first Tab stop and "Skip to tasks" the next; a task list is one stop. | KA11Y-05, KA11Y-08, AX-S01 |
 | 2.4.2 Page Titled | A | Partially supported | The document title names the app ("Trellis Tasks", with the alert count or the running timer). It does not change with the open view; each view has a level-1 heading instead. | None |
 | 2.4.3 Focus Order | A | Supported | Focus follows the visual order; dialogs, the capture sheet and the drawer take focus when they open and give it back to the opener when they close. | KA11Y-05, KA11Y-06 |
 | 2.4.4 Link Purpose (In Context) | A | Supported | Links and link-like buttons carry their target's name (task, project or page title) as text. | axe `link-name` |
 | 2.4.5 Multiple Ways | AA | Supported | Views are reachable from the sidebar, the command palette (Ctrl/Cmd+K) and search. | KA11Y-07 (palette) |
 | 2.4.6 Headings and Labels | AA | Supported | Each page has a level-1 heading; groups and dialogs are headed; dialogs are named after their heading; task lists are named after their group heading. | KA11Y-08, A11YG-01 |
 | 2.4.7 Focus Visible | AA | Supported | Every focusable control shows a focus ring (`:focus-visible`), including inputs and the quick-add bar (`:has(:focus-visible)`). | KA11Y-05 (every Tab stop has a visible indicator) |
-| 2.4.11 Focus Not Obscured (Minimum) | AA | Not verified | Focused rows are scrolled into view; the sticky header and the phone tab bar are short, but there is no automated check that they never cover the focused element. | None |
+| 2.4.11 Focus Not Obscured (Minimum) | AA | Partially supported | Focused controls of a list scroll clear of the phone tab bar. Other pages are not checked automatically. | AX-S10 |
 | 2.5.1 Pointer Gestures | A | Supported | Multi-point and path gestures (pinch zoom on the whiteboard, swipe actions on phone rows) have single-pointer alternatives (zoom buttons, the row menu). | Not verified |
 | 2.5.2 Pointer Cancellation | A | Supported | Actions fire on click (up-event); drags can be cancelled by moving back or pressing Esc. | Not verified |
 | 2.5.3 Label in Name | A | Supported | Accessible names start with the visible label (fixed in the k-a11y audit for tag details, favourites, key rebinding, calendar chips). | axe `label-content-name-mismatch` |
@@ -118,7 +118,7 @@ separate axe smoke was added.
 | Not applicable | 6 |
 
 The partially supported and not verified rows are the work list. The biggest items are non-text contrast (1.4.11),
-focus not obscured (2.4.11), per-view page titles (2.4.2), and the remaining pointer-only whiteboard actions (2.1.1,
+focus not obscured outside lists (2.4.11), per-view page titles (2.4.2), and the remaining pointer-only whiteboard actions (2.1.1,
 2.5.7).
 
 ## What has to happen before this is a conformance claim

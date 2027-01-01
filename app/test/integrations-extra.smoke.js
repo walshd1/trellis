@@ -96,6 +96,16 @@ const ICS = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-APPLE-CALENDAR-COLOR:#AA3355\r\
     await ev(() => GXUI.calSyncNow(true));
     ok(await until(p, () => __gcal.events.size === 1), "completing removed its event");
     ok(await ev(() => __gcal.calls.every(c => c.server === "Google Calendar")), "all calls went to the Google Calendar connector with schema-valid arguments");
+    // events that vanish together: the tasks keep their dates, and Settings asks what to do (two-way sync check, January 2027)
+    await ev(() => { const pid = Object.values(S.projects).find(x => x.name === "Launch").id; for (const n of [1, 2, 3]) createTask({ title: "Batch " + n, projectId: pid, due: "2026-11-2" + n, status: "next" }); });
+    await ev(() => GXUI.calSyncNow(true)); await until(p, () => __gcal.events.size === 4);
+    await ev(() => { __gcal.events.clear(); return GXUI.calSyncNow(true); }); await settle(p);
+    const held = () => ev(() => Object.values(S.tasks).filter(t => /^Batch/.test(t.title)).map(t => t.due).sort().join());
+    ok(await held() === "2026-11-21,2026-11-22,2026-11-23", "the dates stay: " + await held());
+    ok(await p.locator('[data-act="gx-cal-missing"]').count() === 2, "two answers are offered");
+    await p.click('[data-act="gx-cal-missing"][data-v="recreate"]');
+    ok(await until(p, () => __gcal.events.size === 4), "“Add the events again” puts them back"); await settle(p);
+    ok(await p.locator('[data-act="gx-cal-missing"]').count() === 0, "answered: the question is gone");
     await go("calendar");
     ok(!(await ev(() => (typeof PX !== "undefined" && PX.gcal.events || []).length)), "own events kept out of the read-only overlay");
   }, { claude: true });

@@ -888,7 +888,7 @@ const TrellisPlatform = (() => {
         try { await refreshFeed(feed); feed.error = ""; } catch (e) { feed.error = e.message; } saveCfg(); refreshSection(); if (has("scheduleRender")) scheduleRender();
       };
     }
-    if (has("addStyle")) addStyle(`.pf-h{margin:10px 0 0;font-size:13px;font-weight:600}.pf-note{font-size:12px;margin:0}.pf-inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.pf-box{border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--surface)}.pf-path{font-size:12px;overflow-wrap:anywhere}.pf-code{font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}.pf-feed{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.pf-feed-name{font-weight:500}.pf-feed-url{font-size:11px;overflow-wrap:anywhere}.pf-foot{margin-top:6px}`);
+    if (has("addStyle")) addStyle(`.pf-h{margin:10px 0 0;font-size:13px;font-weight:600}.pf-note{font-size:12px;margin:0}.pf-inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.pf-box{border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--surface)}.pf-path{font-size:12px;overflow-wrap:anywhere}.pf-code{font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}.pf-feed{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.pf-feed-name{font-weight:500}.pf-feed-url{font-size:12px;overflow-wrap:anywhere}.pf-foot{margin-top:6px}`);
     const mw = document.getElementById("modalWrap");
     if (typeof MutationObserver !== "undefined") [mw, document.getElementById("viewBody")].forEach(n => { if (n) new MutationObserver(() => injectSection()).observe(n, { childList: true, subtree: true }); });
 

@@ -26,6 +26,9 @@
  "event:toTask": [
   "js/views/view-options.js"
  ],
+ "key:down": [
+  "js/core/ui-base.js"
+ ],
  "linkpicker:open": [
   "js/tasks/drawer-ui.js"
  ],

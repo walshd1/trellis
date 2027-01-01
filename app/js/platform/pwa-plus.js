@@ -437,7 +437,7 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
     return what === "queue" ? drain() : what === "periodic" ? periodic() : what === "flush" ? flush() : null;
   }
   addStyle(`.pwa-note{font-size:12.5px;margin:0}.pwa-scroll{overflow-x:auto}.pwa-caps{width:100%;border-collapse:collapse;font-size:13px}
-  .pwa-caps th,.pwa-caps td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}.pwa-caps .pwa-b{font-size:11.5px}
+  .pwa-caps th,.pwa-caps td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}.pwa-caps .pwa-b{font-size:12px}
   .pwa-caps .pwa-s{white-space:nowrap;color:var(--muted)}.pwa-caps tr.on .pwa-s{color:var(--ok)}.pwa-tb{display:none}
   @media (display-mode: window-controls-overlay){.pwa-tb{display:flex;position:fixed;left:env(titlebar-area-x,0);top:env(titlebar-area-y,0);width:env(titlebar-area-width,100%);height:env(titlebar-area-height,33px);align-items:center;gap:10px;padding:0 10px;box-sizing:border-box;background:var(--surface-2);border-bottom:1px solid var(--line);z-index:50;-webkit-app-region:drag;app-region:drag;user-select:none;-webkit-user-select:none}
   .pwa-pip{margin:0;padding:10px;background:var(--bg);color:var(--fg);font-family:var(--f-body)}.pwa-pip-timer{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}.pwa-pip-timer .timer{font-size:34px}.pwa-pip-t{font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

@@ -204,7 +204,7 @@ const NoteTemplates = (() => {
   .w11n-dayv{max-width:760px} .w11n-nonote{padding:14px;margin:10px 0;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
   .w11n-cal-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0}
   .w11n-cal-g{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
-  .w11n-cw{text-align:center;font-size:11px;color:var(--muted)}
+  .w11n-cw{text-align:center;font-size:12px;color:var(--muted)}
   .w11n-cd{min-height:34px;border-radius:7px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font:inherit;cursor:pointer;position:relative}
   .w11n-cd.out{border:0;background:none;cursor:default}
   .w11n-cd.has::after{content:"";position:absolute;bottom:4px;inset-inline-start:calc(50% - 3px);width:6px;height:6px;border-radius:50%;background:var(--accent)}

@@ -499,7 +499,7 @@
   .tb{border-collapse:collapse;width:100%;min-width:640px;font-size:13px}
   .tb th{position:sticky;top:0;background:var(--surface-2);text-align:left;font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line);cursor:pointer;user-select:none;white-space:nowrap}
   .tb th.sorted{color:var(--accent)}
-  .tb-arrow{font-size:10px;margin-left:4px}
+  .tb-arrow{font-size:12px;margin-left:4px}
   .tb-arrow sub{font-size:9px}
   .tb td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
   .tb tr[data-act="open"]{cursor:pointer}
@@ -514,7 +514,7 @@
   .tb-pc i{display:block;height:100%;background:var(--accent)}
   .g-head{display:flex;position:sticky;top:0;z-index:3;background:var(--surface-2);border-bottom:1px solid var(--line)}
   .g-scale{position:relative;height:44px;flex:none}
-  .g-month{position:absolute;top:0;height:20px;font-size:11px;font-weight:600;padding:3px 6px;border-left:1px solid var(--line);white-space:nowrap;overflow:hidden;color:var(--muted)}
+  .g-month{position:absolute;top:0;height:20px;font-size:12px;font-weight:600;padding:3px 6px;border-left:1px solid var(--line);white-space:nowrap;overflow:hidden;color:var(--muted)}
   .g-row{display:flex;height:34px;border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
   .g-name{flex:0 0 var(--gn);width:var(--gn);position:sticky;left:0;z-index:2;background:var(--surface);display:flex;align-items:center;gap:2px;border-right:1px solid var(--line);overflow:hidden}
   .g-open{background:none;border:0;padding:0 6px 0 2px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;color:var(--fg);font-size:13px;min-width:0;flex:1}
@@ -526,7 +526,7 @@
   .g-bar.done{opacity:.6}
   .g-bar.fade-r{background:linear-gradient(to right,color-mix(in srgb,var(--bc) 45%,var(--surface)),transparent);border-right-color:transparent;border-top-right-radius:0;border-bottom-right-radius:0}
   .g-bar.fade-l{background:linear-gradient(to left,color-mix(in srgb,var(--bc) 45%,var(--surface)),transparent);border-left-color:transparent;border-top-left-radius:0;border-bottom-left-radius:0}
-  .g-lbl{position:relative;font-size:11.5px;line-height:20px;padding:0 6px;white-space:nowrap;pointer-events:none;color:var(--fg)}
+  .g-lbl{position:relative;font-size:12px;line-height:20px;padding:0 6px;white-space:nowrap;pointer-events:none;color:var(--fg)}
   .g-pname .i{width:14px;height:14px;flex:none}
   .tl-scale .g-day{top:20px;width:var(--dw,30px)}
   .tl-bar{cursor:pointer}

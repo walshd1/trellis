@@ -479,7 +479,7 @@
   .io-file{cursor:pointer}
   .io-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:6px 0}
   .io-field{display:flex;flex-direction:column;gap:3px;font-size:13px;min-width:0}
-  .io-field .sub{font-size:11px;color:var(--muted)}
+  .io-field .sub{font-size:12px;color:var(--muted)}
   .io-field .seg{flex-wrap:wrap}
   .io-prog{display:block;width:100%;height:10px;margin:10px 0 4px;accent-color:var(--accent)}
   .io-scroll{overflow-x:auto;max-width:100%}

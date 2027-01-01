@@ -61,13 +61,16 @@
       const lists = Object.assign({}, cfg().lists);
       Object.entries(lists).forEach(([id, l]) => { if (l && l.on && (l.target === "new" || (l.target && !S.projects[l.target]))) lists[id] = Object.assign({}, l, { target: createProject({ name: l.title || BY }).id, since: null }); });
       cfgW({ lists });
-      const r = await GTasks.run({ adapter: adapter(), cfg: cfg(), apply, now: Date.now() });
+      const gone = l => { const p = l && l.on && l.target && S.projects[l.target]; return !!p && !!(p.deletedAt || p.status === "archived"); };
+      const run = Object.assign({}, cfg(), { lists: Object.fromEntries(Object.entries(lists).map(([id, l]) => [id, gone(l) ? Object.assign({}, l, { noNew: true }) : l])) });
+      const r = await GTasks.run({ adapter: adapter(), cfg: run, apply, now: Date.now() });
       const next = Object.assign({}, cfg().lists);
       Object.entries(r.cursors).forEach(([id, cur]) => { if (next[id]) next[id] = Object.assign({}, next[id], cur); });
       const { cursors, ...kept } = r; W.last.gt = r;
       cfgW({ lists: next, lastRun: Date.now(), lastResult: kept });
+      const stopped = Object.values(lists).filter(gone).map(l => l.title || BY).join(", ");
       const msg = IT("result", "{imported} imported, {created} added to Google Tasks, {updatedLocal} updated here, {updatedRemote} updated there, {deleted} deleted", Object.assign({}, r, { deleted: r.deletedLocal + r.deletedRemote }));
-      say("gt", msg + (r.conflicts ? " · " + IT("conflicts", "{count} conflicts (newest change kept, the other in the task's activity)", { count: r.conflicts }) : "") + (r.errors.length ? " · " + GI("calErrors", "{count} failed", { count: r.errors.length }) : "") + ".", r.errors.length ? "err" : "ok");
+      say("gt", msg + (r.conflicts ? " · " + IT("conflicts", "{count} conflicts (newest change kept, the other in the task's activity)", { count: r.conflicts }) : "") + (r.errors.length ? " · " + GI("calErrors", "{count} failed", { count: r.errors.length }) : "") + "." + (stopped ? " " + IT("noTarget", "New tasks of {names} wait: their project here was deleted or archived. Choose another project for them.", { names: stopped }) : ""), r.errors.length || stopped ? "err" : "ok");
     } catch (e) { W.last.gtErr = e; say("gt", errText(e, BY), "err"); }
     finally { W.busy.gt = false; refresh(); scheduleRender(); }
   }
@@ -93,7 +96,7 @@
   /** Settings → Google Tasks sync: switch, direction, automatic sync, the Google account, the lists and their targets, Sync now. */
   function gtHTML() {
     const c = cfg(); const r = c.lastResult; const busy = !!W.busy.gt;
-    return String(html`<p class="muted gx-note">${IT("sub", "Keep Google Tasks lists in step with Trellis: titles, notes, done, due dates, subtasks and order. Edits, completions and deletes carry over both ways (deleted tasks go to Trash); when both sides changed, the newest change wins and the other version stays in the task's activity. Everything Google Tasks has no field for stays in Trellis.")}</p>
+    return String(html`<p class="muted gx-note">${IT("sub", "Keep Google Tasks lists in step with Trellis: titles, notes, done, due dates, subtasks and order, both ways. Deleted tasks go to Trash. When both sides changed, the newest wins and the other version stays in the task's activity.")}</p>
       ${raw(sw("gt-on", !!c.on, IT("on", "Sync with Google Tasks"), ""))}
       <div class="fl-grid"><label>${IT("dir", "Direction")}<select class="ctl" data-act-change="gt-dir"><option value="two" ${c.direction !== "import" ? "selected" : ""}>${IT("dirTwo", "Two-way")}</option><option value="import" ${c.direction === "import" ? "selected" : ""}>${IT("dirImport", "Import only (never change Google Tasks)")}</option></select></label></div>
       ${raw(sw("gt-auto", !!c.auto, GI("calAuto", "Sync automatically"), IT("autoSub", "Every 15 minutes and shortly after you change a synced task, while Trellis is open, after the first sync you start.")))}

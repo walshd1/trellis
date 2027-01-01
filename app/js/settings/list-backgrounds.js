@@ -93,6 +93,6 @@
   addStyle(`
   .w7d-uns{margin:10px 0}.w7d-uns-f{gap:6px}.w7d-uns-f .ctl{flex:1;min-width:0}.w7d-uns-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin:8px 0}
   .w7d-uns-p{margin:0;min-width:0}.w7d-uns-p .ux-sw{width:100%}.w7d-uns-p figcaption{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .w7d-credit{position:sticky;bottom:0;margin:12px 0 0;text-align:right;font-size:11.5px;opacity:.85}.w7d-credit a{color:inherit}
+  .w7d-credit{position:sticky;bottom:0;margin:12px 0 0;text-align:right;font-size:12px;opacity:.85}.w7d-credit a{color:inherit}
   `);
 })();

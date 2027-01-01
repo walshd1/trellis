@@ -13,7 +13,7 @@
  *
  * Clean-room: measurements were taken from public documentation, screenshots and (for the open-source tools) by reading
  * their source for values only; see the SPEC-*.md notes. No CSS, icons, fonts, logos or other assets were copied; icons
- * are Trellis's own, fonts are open (Inter, Open Sans, Quicksand, Crimson Pro via Google Fonts) or system stacks.
+ * are Trellis's own, fonts are open (Inter, Open Sans, Quicksand, Crimson Pro, in app/fonts) or system stacks.
  * Loads at start-up (index.html); global LF (MODES, NOTES, mode, setMode, setNotesLook, acceptOffer, applyClasses, regroupSide, settingsHTML …). ACT: lf-fold, lf-set, lf-more,
  * lf-offer, lf-notes, lf-serif. Registers: SETTINGS_SECTIONS lf-look (Appearance), SIDE_AFTER, ROW_META, AFTER.
  * Tests: test/lookfeel.smoke.js, test/r10-views.smoke.js. */
@@ -107,15 +107,6 @@ const LF = (() => {
   const zkOn = () => { try { return typeof ZK !== "undefined" && ZK.on && ZK.on(); } catch (e) { return false; } };
   const save = () => { if (typeof saveSettings === "function") saveSettings(); };
 
-  /* ---------- fonts: open fonts only, loaded on demand; offline the system stacks take over ---------- */
-  const FONT_URL = "https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&family=Quicksand:wght@500;700&family=Crimson+Pro:wght@400;600&display=swap";
-  /** Load the web fonts stylesheet once, only when the Vikunja mode or the Zettlr notes look with serif text needs it. */
-  function needFonts() {
-    if (typeof document === "undefined" || document.getElementById("lf-fonts")) return;
-    const want = mode() === "vikunja" || (notesLook() === "zettlr" && S.settings.lfNotesSerif); if (!want) return;
-    const l = document.createElement("link"); l.id = "lf-fonts"; l.rel = "stylesheet"; l.href = FONT_URL; document.head.appendChild(l);
-  }
-
   /* ---------- apply: body classes (cheap; runs after each render) ---------- */
   function applyClasses() {
     if (typeof document === "undefined" || !document.body) return;
@@ -130,7 +121,6 @@ const LF = (() => {
     b.classList.toggle("lfz-serif", n === "zettlr" && !!(S.settings && S.settings.lfNotesSerif));
     const scope = !!n && zkOn() && (String(S.route || "").startsWith("zk") || !!document.querySelector("#viewBody .zk-head"));
     b.classList.toggle("lfz-scope", scope);
-    needFonts();
   }
 
   /* ---------- sidebar regrouping (a SIDE_AFTER entry) ---------- */
@@ -373,7 +363,7 @@ body.lf-mindwtr #side .nav.on{background:color-mix(in srgb,var(--accent) 7%,var(
 body.lf-mindwtr #side .nav.on .i{color:var(--accent)}
 body.lf-mindwtr .nav .n{min-width:20px;height:20px;border-radius:999px;background:var(--surface-2);color:var(--muted);font:600 11px/20px var(--f-body);text-align:center;padding:0 6px}
 body.lf-mindwtr .nav.on .n{background:var(--accent);color:var(--accent-ink)}
-body.lf-mindwtr .nav-label{font-size:10px;letter-spacing:.16em;font-weight:600;height:28px;padding:0 10px}
+body.lf-mindwtr .nav-label{font-size:12px;letter-spacing:.16em;font-weight:600;height:28px;padding:0 10px}
 body.lf-mindwtr .view{max-width:896px;padding-top:24px}
 body.lf-mindwtr .vh h1{font-family:var(--f-body);font-size:30px;font-weight:600;letter-spacing:-.025em}
 body.lf-mindwtr .qa{border-radius:8px}
@@ -393,7 +383,7 @@ body.lf-mindwtr .row:has(> .check.p1)::before{background:#DC2626}
 body.lf-mindwtr .row:has(> .check.p2)::before{background:#F97316}
 body.lf-mindwtr .row:has(> .check.p3)::before{background:#CA8A04}
 body.lf-mindwtr .row-meta{gap:6px}
-body.lf-mindwtr .row-meta > span{background:var(--surface-2);border-radius:6px;padding:2px 8px;font-size:11px;font-weight:500;letter-spacing:.02em}
+body.lf-mindwtr .row-meta > span{background:var(--surface-2);border-radius:6px;padding:2px 8px;font-size:12px;font-weight:500;letter-spacing:.02em}
 body.lf-mindwtr .chip{border-radius:6px}
 body.lf-mindwtr .drawer.ux-inrow{border-radius:8px;border:1px solid var(--line)}
 @media (min-width:861px) and (max-width:1023px){
@@ -540,7 +530,7 @@ body.lf-things .row-title{font-size:14px}
 body.lf-things .check,body.lf-things .check.p1,body.lf-things .check.p2,body.lf-things .check.p3{width:14px;height:14px;border-radius:4px;border:1.5px solid var(--muted);background:transparent;margin-top:3px}
 body.lf-things .check svg{width:10px;height:10px}
 body.lf-things .is-done .check{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
-body.lf-things .m-label{background:var(--surface-2);color:var(--muted)!important;border-radius:999px;padding:0 7px;font-size:11px}
+body.lf-things .m-label{background:var(--surface-2);color:var(--muted)!important;border-radius:999px;padding:0 7px;font-size:12px}
 body.lf-things .drawer.ux-inrow{border-radius:8px;border:0;box-shadow:0 4px 16px rgba(0,0,0,.14)}
 
 /* ---- OmniFocus-style ---- */
@@ -571,7 +561,7 @@ body.lf-superprod .side{border-right:0;padding:10px 6px;gap:8px}
 body.lf-superprod .brand b{font-family:var(--f-body);font-size:15px;font-weight:500}
 body.lf-superprod .nav{height:36px;padding:0 10px;border-radius:999px;font-size:14px;color:var(--fg)}
 body.lf-superprod .nav.on{background:color-mix(in srgb,#6495ED 18%,var(--lf-side));box-shadow:none;font-weight:600}
-body.lf-superprod .nav-label{font-size:11px}
+body.lf-superprod .nav-label{font-size:12px}
 body.lf-superprod .vh h1{font-family:var(--f-body);font-size:22px;font-weight:500;letter-spacing:0}
 body.lf-superprod .row{background:var(--surface);border-radius:0;border-bottom:1px solid var(--lf-div);padding:4px 8px 4px 0;min-height:40px;align-items:center;gap:0}
 body.lf-superprod .row:hover{background:color-mix(in srgb,var(--fg) 3%,var(--surface))}
@@ -610,7 +600,7 @@ body.lf-plane .nav .i{width:16px;height:16px;color:var(--muted)}
 body.lf-plane .nav:hover{background:color-mix(in srgb,var(--fg) 5%,transparent)}
 body.lf-plane .nav.on{background:var(--accent-soft);color:var(--accent);font-weight:500;box-shadow:none}
 body.lf-plane .nav.on .i{color:var(--accent)}
-body.lf-plane .nav-label,body.lf-plane .lf-group-h{font-size:11.5px;font-weight:600;color:var(--muted);letter-spacing:0;text-transform:none}
+body.lf-plane .nav-label,body.lf-plane .lf-group-h{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:0;text-transform:none}
 body.lf-plane .top{border-bottom:1px solid var(--line);min-height:52px}
 body.lf-plane .vh h1{font-size:18px;font-weight:600;letter-spacing:0}
 body.lf-plane .list{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)}
@@ -655,7 +645,7 @@ body.lfz-archive.lfz-scope .zk-bar{position:sticky;top:0;z-index:2;background:va
 body.lfz-archive.lfz-scope .zk-bar .ctl{font-size:16px;height:40px;border-radius:6px;flex-basis:100%}
 body.lfz-archive.lfz-scope .zk-tabs{border-bottom:1px solid var(--line)}
 body.lfz-archive.lfz-scope .row{padding:5px 4px;border-bottom:1px solid var(--lf-div);font-size:13px}
-body.lfz-archive.lfz-scope .row-meta{font-size:11px}
+body.lfz-archive.lfz-scope .row-meta{font-size:12px}
 body.lfz-archive.lfz-scope .afp-body{font-family:var(--f-mono);font-size:14px;line-height:1.6}
 body.lfz-archive.lfz-scope .afp-title{font-family:var(--f-mono);font-size:22px;font-weight:600}
 `;
