@@ -33,6 +33,8 @@
     "allow-secret-set",
     "allow-secret-get",
     "allow-secret-delete",
+    "allow-secret-hold",
+    "allow-secret-held",
     "allow-sync-folder-pick",
     "allow-sync-folder-get",
     "allow-sync-folder-clear",

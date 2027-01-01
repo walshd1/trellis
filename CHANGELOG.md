@@ -27,6 +27,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - **Turning on sync encryption now covers what was there before:** large files, page versions and voice notes that the server
   held readable are sealed and the old copies deleted three days later; webhook events still waiting are dropped; and answers
   to your public forms wait on the server sealed.
+- **Desktop app: your WebDAV password and AI key are out of the page's reach.** The app sends them itself, only to the address you
+  saved them for, and asks you in a system dialog before it uses another one. Enter both once more after this update.
 - **Server operators: a stolen disk or backup opens less.** Backups can be sealed to a key the server does not have (`backup
   --seal`), the key of stored integration passwords can live outside the data directory (`TRELLIS_SYNC_SEAL_KEY_FILE`), and
   the audit log's newest hash can be sent elsewhere, so that a rewritten log shows (`TRELLIS_SYNC_AUDIT_HEAD_URL`).

@@ -91,8 +91,21 @@ const TrellisPlatform = (() => {
   /** The mobile apps' secret store: AES-GCM under the Android Keystore on Android (platform-pure.js androidSecrets), the system
    *  Keychain on iPhone and iPad. Null elsewhere, or in an app build without its plugin. */
   const secureStore = () => { const N = env().kind === "android" && capPlugin("SecureStorage"); return N ? PP.androidSecrets(N) : capPlugin("SecureStoragePlugin"); };
+  /* On the desktop the shell keeps these two for itself (desktop/src-tauri/src/held_secrets.rs): the page hands one over with
+     the address it is for, and asks for requests with it; `get` answers null. */
+  const HELD = k => env().tauri && /^(?:webdav-pass|ai-key)$/.test(k);
+  const heldUrl = k => (k === "ai-key" ? cfg.ai.baseUrl || (AI_DEFAULTS[cfg.ai.provider] || AI_DEFAULTS.openai).baseUrl : webdavCfg().url) || "";
   const secrets = {
+    /** Whether a secret is saved. @param {string} k */
+    async has(k) { return HELD(k) ? !!(await invoke("secret_held", { key: WS_NS + k }).catch(() => false)) : !!(await this.get(k)); },
+    /** What to add to http's options to send secret k: as the password of user ("basic"), a "bearer" token or the header named. */
+    async use(k, form, user = "") {
+      if (HELD(k)) return (await this.has(k)) ? { secret: { key: WS_NS + k, form, user } } : {};
+      const v = await this.get(k); if (!v) return {};
+      return { headers: form === "basic" ? { Authorization: "Basic " + b64(`${user}:${v}`) } : form === "bearer" ? { Authorization: `Bearer ${v}` } : { [form]: v } };
+    },
     async get(k) {
+      if (HELD(k)) return null;
       k = WS_NS + k;
       const e = env();
       try {
@@ -106,6 +119,7 @@ const TrellisPlatform = (() => {
     },
     async set(k, v) {
       if (v == null || v === "") return this.del(k);
+      if (HELD(k)) return invoke("secret_hold", { key: WS_NS + k, value: v, url: heldUrl(k) });
       k = WS_NS + k;
       const e = env();
       if (e.tauri) return invoke("secret_set", { key: k, value: v });
@@ -187,7 +201,7 @@ const TrellisPlatform = (() => {
     const method = (o.method || "GET").toUpperCase(), headers = o.headers || {}, body = o.body == null ? null : o.body;
     const e = env();
     try { W.W11X.learn(url, o); } catch (x) { /* redaction learns credentials sent this way too (js/security/redaction.js) */ }
-    if (e.tauri) { const r = await invoke("http_request", { method, url, headers, body }); return { status: r.status, headers: lowerKeys(r.headers), text: r.body }; }
+    if (e.tauri) { const r = await invoke("http_request", { method, url, headers, body, ...(o.secret ? { secret: o.secret } : {}) }); return { status: r.status, headers: lowerKeys(r.headers), text: r.body }; }
     const CH = e.cap && capPlugin("CapacitorHttp");
     if (CH) {
       const r = await capRequest(CH, { url, method, headers, data: body == null ? undefined : body, responseType: "text" }, o.noRedirect);
@@ -394,12 +408,12 @@ const TrellisPlatform = (() => {
 
   // WebDAV / Nextcloud over native HTTP; the password lives in secure storage.
   async function webdavTransport() {
-    const c = webdavCfg(); const base = c.url.trim().replace(/(?<!\/)\/+$/, ""); const user = c.username; const pass = (await secrets.get("webdav-pass")) || c.password;
+    const c = webdavCfg(); const base = c.url.trim().replace(/(?<!\/)\/+$/, ""); const user = c.username; const saved = await secrets.use("webdav-pass", "basic", user);
     if (!base) throw { code: "selection_required", message: "Enter your WebDAV address first." };
     const bad = checkUrl(base, !!cfg.sync.allowInsecure); if (bad) throw { code: "selection_required", message: bad };
     const dir = /\/Trellis(%20| )Sync$/i.test(base) ? base.replace(/ /g, "%20") : `${base}/Trellis%20Sync`;
-    const H = user || pass ? { Authorization: "Basic " + b64(`${user}:${pass || ""}`) } : {};
-    const req = (method, url, extra = {}, body) => http(url, { method, headers: Object.assign({}, H, extra), body });
+    const H = saved.headers || (!saved.secret && (user || c.password) ? { Authorization: "Basic " + b64(`${user}:${c.password || ""}`) } : {});
+    const req = (method, url, extra = {}, body) => http(url, { method, headers: Object.assign({}, H, extra), body, secret: saved.secret });
     const fail = (r, what) => { if (r.status === 401 || r.status === 403) throw { code: "needs_reauth", message: "The WebDAV server rejected the username or app password." }; throw { code: r.status >= 500 ? "server_unavailable" : "tool_error", message: `WebDAV ${what} failed (HTTP ${r.status}).` }; };
     let ensured = false;
     const ensureDir = async () => { if (ensured) return; const r = await req("MKCOL", dir + "/"); if (r.status === 401 || r.status === 403) fail(r, "folder"); ensured = true; };
@@ -724,7 +738,7 @@ const TrellisPlatform = (() => {
   const S_SET = new Set(); // which secrets are saved (names only)
   const UI = { open: false, autostart: null, shortcut: "", capture: null, captureToken: null };
   /** Note which secrets are set (S_SET), without keeping their values, so the settings can show "saved". */
-  async function loadSecretFlags() { for (const k of ["webdav-pass", "gdrive-refresh", "gcal-refresh", "gdrive-client-secret", "selfhosted-token", "ai-key", "capture-token"]) { if (await secrets.get(k)) S_SET.add(k); else S_SET.delete(k); } }
+  async function loadSecretFlags() { for (const k of ["webdav-pass", "gdrive-refresh", "gcal-refresh", "gdrive-client-secret", "selfhosted-token", "ai-key", "capture-token"]) { if (await secrets.has(k)) S_SET.add(k); else S_SET.delete(k); } }
   const getPath = (o, k) => k.split(".").reduce((a, p) => a == null ? a : a[p], o);
   const setPath = (o, k, v) => { const ps = k.split("."); const last = ps.pop(); const t = ps.reduce((a, p) => (a[p] = a[p] || {}), o); t[last] = v; };
   /** The native Settings section: notifications, sync provider and its settings, quick capture, calendar feeds and AI

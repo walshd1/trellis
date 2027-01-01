@@ -27,6 +27,7 @@ use tauri_plugin_notification::NotificationExt;
 mod activity; // check-ins for work in other windows: which titles count, and the watcher
 mod devcal; // round 10 (201): Evolution Data Server (Linux) / Calendar (macOS)
 mod front_window; // the window in front, read from the system (for activity)
+mod held_secrets; // the WebDAV password and the AI key: used by the shell, never read by the page
 mod local_open; // opening local files and bookmark commands, behind a native confirmation (TOOL-09)
 mod loopback; // the loopback servers: OAuth sign-in, the capture endpoint, the local REST API (TOOL-09)
 mod native13; // round 10: window options, tray text, file classification, local API checks, pushed-event text
@@ -275,6 +276,9 @@ fn scheduler(app: AppHandle) {
 #[cfg(desktop)]
 #[tauri::command]
 fn secret_set(key: String, value: String) -> Result<(), String> {
+    if held_secrets::is_held(&key) {
+        return Err("The app keeps this one for itself (secret_hold).".into());
+    }
     keyring::Entry::new(KEYCHAIN_SERVICE, &key)
         .and_then(|e| e.set_password(&value))
         .map_err(|e| e.to_string())
@@ -283,6 +287,9 @@ fn secret_set(key: String, value: String) -> Result<(), String> {
 #[cfg(desktop)]
 #[tauri::command]
 fn secret_get(key: String) -> Result<Option<String>, String> {
+    if held_secrets::is_held(&key) {
+        return Err("The app uses this one itself and never shows it.".into());
+    }
     match keyring::Entry::new(KEYCHAIN_SERVICE, &key).and_then(|e| e.get_password()) {
         Ok(v) => Ok(Some(v)),
         Err(keyring::Error::NoEntry) => Ok(None),
@@ -293,6 +300,9 @@ fn secret_get(key: String) -> Result<Option<String>, String> {
 #[cfg(desktop)]
 #[tauri::command]
 fn secret_delete(key: String) -> Result<(), String> {
+    if held_secrets::is_held(&key) {
+        return held_secrets::delete(&key);
+    }
     match keyring::Entry::new(KEYCHAIN_SERVICE, &key).and_then(|e| e.delete_credential()) {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(e) => Err(e.to_string()),
@@ -767,6 +777,8 @@ pub fn run() {
             secret_set,
             secret_get,
             secret_delete,
+            held_secrets::secret_hold,
+            held_secrets::secret_held,
             sync_folder::sync_folder_pick,
             sync_folder::sync_folder_get,
             sync_folder::sync_folder_clear,

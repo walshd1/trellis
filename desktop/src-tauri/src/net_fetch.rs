@@ -473,8 +473,15 @@ pub(crate) async fn http_request(
     url: String,
     headers: Option<HashMap<String, String>>,
     body: Option<String>,
+    secret: Option<crate::held_secrets::SecretUse>,
 ) -> Result<HttpResponse, String> {
-    let f = guarded_fetch(&app, &method, &url, headers.unwrap_or_default(), body, 45, HTTP_MAX, Purpose::Any).await?;
+    let mut headers = headers.unwrap_or_default();
+    if let Some(s) = &secret {
+        let (name, value) = crate::held_secrets::header(&app, &url, s).await?;
+        headers.retain(|k, _| !k.eq_ignore_ascii_case(&name));
+        headers.insert(name, value);
+    }
+    let f = guarded_fetch(&app, &method, &url, headers, body, 45, HTTP_MAX, Purpose::Any).await?;
     Ok(HttpResponse {
         status: f.status,
         headers: f.headers,

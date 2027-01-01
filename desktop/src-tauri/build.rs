@@ -6,6 +6,8 @@ const COMMANDS: &[&str] = &[
     "secret_set",
     "secret_get",
     "secret_delete",
+    "secret_hold",
+    "secret_held",
     "sync_folder_pick",
     "sync_folder_get",
     "sync_folder_clear",

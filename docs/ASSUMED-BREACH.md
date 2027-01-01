@@ -1,6 +1,6 @@
 # Assumed breach: limiting what a break-in can take
 
-Status: **stages 1 to 6 are built, except the last part of stage 6** (desktop secrets that stay in the shell), which is design (January 2027). Section 1 describes
+Status: **stages 1 to 6 are built**; the desktop part of stage 6 covers the WebDAV password and the AI key, not every secret (January 2027). Section 1 describes
 the state before them. [SECURITY-MODEL.md](SECURITY-MODEL.md) describes how Trellis
 keeps people out. This page starts from the opposite question: someone is already in. How much can they take, how far can
 they get, and how soon does the owner know?
@@ -90,8 +90,11 @@ Read from the code in January 2027. "Limits it" is what exists already.
 - **Encrypted backups:** the backup is sealed to a public key. The server holds no key that opens it.
 - **The audit log's newest hash can be sent elsewhere** on a schedule, so a thief who owns the server cannot quietly rewrite
   the history.
-- **Desktop secrets stay in the shell:** the page asks the shell to send a request with a named credential to that
-  credential's own host, and never receives the credential. This is the largest change here and is designed on its own.
+- **Desktop secrets stay in the shell:** the page asks the shell to send a request with a named secret to the address that secret
+  was saved for, and never receives it. Built for the WebDAV password and the AI key (`desktop/src-tauri/src/held_secrets.rs`);
+  another address needs a yes in a system dialog. Still readable by the page: the sync server's token and the remembered sync
+  keys (the page syncs and encrypts itself), Google, Dropbox and Microsoft sign-ins (a sign-in answer holds the next token), the
+  quick-capture token and the tokens of connected tools. In a browser the page reads them all: there is no shell to hold them.
 - **Honest limit:** whoever controls the running server process can still use its keys while they are there.
 
 ## 4. The tar pit question

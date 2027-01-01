@@ -724,6 +724,12 @@ Make, IFTTT, Slack)*.
   for another site: its box stays and it does not ask again until the next start. Set an Unsplash cover and a list background
   from Unsplash: both show. Copy the note as Markdown: the real addresses are in it (`js/platform/desktop-images.js`).
 
+### D-10 Passwords the page never sees
+- [ ] **D-10** On Windows, macOS and Linux: save a WebDAV address and app password, and an AI key; a sync and an AI request
+  work, also after a restart. Change the WebDAV address to another site: a system dialog names both addresses. "Cancel": the
+  password is not sent and it does not ask again until the next start. Restart, sync, "OK": it is used there from then on.
+  Clear both fields: the keychain (service `app.trellis.held`) no longer lists them (`desktop/src-tauri/src/held_secrets.rs`).
+
 ### M-01 Android build
 - [ ] **M-01**
 - **Prereqs:** JDK 21 and the Android SDK (Android Studio).
@@ -935,6 +941,7 @@ Trellis version: ______   Server version (/health): ______   Commit: ______   Da
 | D-07  |        |                 |                          |
 | D-08  |        |                 |                          |
 | D-09  |        |                 |                          |
+| D-10  |        |                 |                          |
 | M-01  |        |                 |                          |
 | M-02  |        |                 |                          |
 | M-03  |        |                 |                          |

@@ -1563,6 +1563,12 @@ permission, which the token form leaves unticked, to take the library at once (`
 made without an expiry ends after 90 days. Devices and the library's own key are never paused, so a limit never stops the
 owner from saving.
 
+**Desktop passwords the page never sees** (`desktop/src-tauri/src/held_secrets.rs`). The WebDAV password and the AI key are in
+a keychain service no page command reads. The page names one in `http_request`; the shell adds it as the one header it may
+go in, for the origin it was saved for, and a redirect to another origin drops it. Another origin needs a yes in a native
+dialog. Script in the page can still use them against their own service while the app is open, and still reads the other
+secrets ([ASSUMED-BREACH.md](ASSUMED-BREACH.md) stage 6 lists them).
+
 **Cut everything off** (`POST /v1/access/cut-off`, Settings → Sync → Devices) revokes every such secret at once, signs the
 other devices out if asked (they keep their data), and stops what the server sends out for the library: webhooks, before-write
 hooks and integrations wait until the owner lets them run again. Push reminders to the owner's own devices and reading a
