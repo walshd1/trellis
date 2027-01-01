@@ -47,12 +47,6 @@ const MAX_COORD = 1e7, MAX_SIZE = 1e6, MAX_KEY = 64;
 const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const KEY_RE = /^[0-9A-Za-z]{1,64}$/;
 const HEX_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
-const COMMON = ["id", "type", "x", "y", "w", "h", "r", "z", "locked", "group", "style", "text"];
-/** @type {Record<string, string[]>} */
-const EXTRA = {
-  shape: ["kind"], connector: ["from", "to", "mode", "sa", "ea", "lp"], stroke: ["tool", "pts"], text: [], sticky: [], image: ["att", "alt"],
-  frame: ["title", "fo"], group: ["title"], note: ["md", "doc", "po", "ph"], embed: ["doc", "url"], mindmap: ["layout", "ms"], mmnode: ["map", "parent", "ord", "collapsed"],
-};
 const STYLE = ["fill", "stroke", "color", "sw", "dash", "fs", "font", "align", "op"];
 // dup-ok: lib/ module vendored to the server, self-contained (core.js hasOwn is the page's copy)
 const own = (/** @type {any} */ o, /** @type {string} */ k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
@@ -93,54 +87,83 @@ function endError(e) {
   if (own(e, "a")) return "anchor without a target";
   return fin(e.x, -MAX_COORD, MAX_COORD) && fin(e.y, -MAX_COORD, MAX_COORD) ? null : "bad connector point";
 }
+/* ---------- validation: one rule per key ---------- */
+/** A rule gives why a value is wrong, or null. @typedef {(v: any) => string | null} Rule */
+/** @type {(test: (v: any) => boolean, error: string) => Rule} */
+const must = (test, error) => v => (test(v) ? null : error);
+/** @type {(list: string[]) => (v: any) => boolean} */
+const oneOf = list => v => list.includes(v);
+/** @type {(lo: number, hi: number) => (v: any) => boolean} */
+const within = (lo, hi) => v => fin(v, lo, hi);
+/** @type {(lo: number, hi: number) => (v: any) => boolean} */
+const wholeWithin = (lo, hi) => v => Number.isInteger(v) && v >= lo && v <= hi;
+/** @type {(max: number) => (v: any) => boolean} */
+const textUpTo = max => v => str(v, max);
+const isId = (/** @type {any} */ v) => typeof v === "string" && ID_RE.test(v);
+const isOrderKey = (/** @type {any} */ v) => typeof v === "string" && KEY_RE.test(v);
+const isBool = (/** @type {any} */ v) => typeof v === "boolean";
+const isWebAddress = (/** @type {any} */ v) => typeof v === "string" && v.length <= 2000 && /^https:\/\/[^\s"'<>]+$/.test(v);
+/** The points of a stroke: pairs of finite numbers, at most MAX_POINTS of them. @type {Rule} */
+function pointsError(p) {
+  if (!Array.isArray(p) || p.length % 2 || p.length > MAX_POINTS * 2) return "bad stroke points";
+  for (let i = 0; i < p.length; i++) if (!fin(p[i], -MAX_SIZE, MAX_SIZE)) return "bad stroke point";
+  return null;
+}
+/** The rules of the keys every element may have, in the order they are checked. @type {[string, Rule][]} */
+const COMMON_RULES = [
+  ["x", must(within(-MAX_COORD, MAX_COORD), "bad x")], ["y", must(within(-MAX_COORD, MAX_COORD), "bad y")],
+  ["w", must(within(0, MAX_SIZE), "bad w")], ["h", must(within(0, MAX_SIZE), "bad h")],
+  ["r", must(within(-3600, 3600), "bad rotation")],
+  ["z", must(isOrderKey, "bad z order key")],
+  ["locked", must(isBool, "bad locked")],
+  ["group", must(isId, "bad group")],
+  ["style", styleError],
+  ["text", must(textUpTo(MAX_TEXT), "bad text")],
+];
+/** The rules of each type's own keys, in the order they are checked. @type {Record<string, [string, Rule][]>} */
+const TYPE_RULES = {
+  shape: [["kind", must(oneOf(SHAPES), "bad shape kind")]],
+  connector: [
+    ["from", endError], ["to", endError],
+    ["mode", must(oneOf(MODES), "bad connector mode")],
+    ["sa", must(oneOf(ARROWS), "bad arrowhead")], ["ea", must(oneOf(ARROWS), "bad arrowhead")],
+    ["lp", must(within(0, 1), "bad label position")],
+  ],
+  stroke: [["tool", must(oneOf(["pen", "highlighter"]), "bad stroke tool")], ["pts", pointsError]],
+  text: [], sticky: [],
+  image: [["att", must(pageId, "bad image attachment")], ["alt", must(textUpTo(MAX_TITLE), "bad alt text")]],
+  frame: [["title", must(textUpTo(MAX_TITLE), "bad title")], ["fo", must(isOrderKey, "bad frame order")]],
+  group: [["title", must(textUpTo(MAX_TITLE), "bad title")]],
+  note: [
+    ["md", must(textUpTo(MAX_MD), "bad note text")], ["doc", must(pageId, "bad note page")],
+    ["po", must(wholeWithin(1, 9999), "bad page order")],
+    ["ph", must(isBool, "bad page-mode flag")], // ph: hidden from Page mode (js/whiteboard/edgeless-note-order.js)
+  ],
+  embed: [["doc", must(pageId, "bad linked page")], ["url", must(isWebAddress, "bad web address")]],
+  mindmap: [["layout", must(oneOf(LAYOUTS), "bad layout")], ["ms", must(wholeWithin(0, 3), "bad mind map style")]],
+  mmnode: [
+    ["map", must(isId, "bad map")], ["parent", must(isId, "bad parent")],
+    ["ord", must(isOrderKey, "bad sibling order")],
+    ["collapsed", must(isBool, "bad collapsed")],
+  ],
+};
+/** The keys an element of each type may have. @type {Record<string, string[]>} */
+const ALLOWED = Object.fromEntries(Object.entries(TYPE_RULES).map(([type, rules]) => [type, ["id", "type"].concat(COMMON_RULES.concat(rules).map(([key]) => key))]));
+/** The first error among the keys an element has, or null. @param {any} el @param {[string, Rule][]} rules */
+function firstError(el, rules) {
+  for (const [key, rule] of rules) { const error = own(el, key) ? rule(el[key]) : null; if (error) return error; }
+  return null;
+}
 /**
  * Why an element is invalid, or null (strict: unknown types and keys, non-finite or out-of-range numbers, over-long text,
  * too many stroke points are all errors). @param {any} el @returns {string | null}
  */
 function validateElement(el) {
   if (!plain(el)) return "element must be an object";
-  if (typeof el.id !== "string" || !ID_RE.test(el.id)) return "bad element id";
+  if (!isId(el.id)) return "bad element id";
   if (typeof el.type !== "string" || !TYPES.includes(el.type)) return "unknown element type";
-  const allowed = COMMON.concat(EXTRA[el.type]);
-  for (const k of Object.keys(el)) if (!allowed.includes(k)) return "unknown key " + k.slice(0, 20) + " on " + el.type;
-  for (const k of ["x", "y"]) if (own(el, k) && !fin(el[k], -MAX_COORD, MAX_COORD)) return "bad " + k;
-  for (const k of ["w", "h"]) if (own(el, k) && !fin(el[k], 0, MAX_SIZE)) return "bad " + k;
-  if (own(el, "r") && !fin(el.r, -3600, 3600)) return "bad rotation";
-  if (own(el, "z") && !(typeof el.z === "string" && KEY_RE.test(el.z))) return "bad z order key";
-  if (own(el, "locked") && typeof el.locked !== "boolean") return "bad locked";
-  if (own(el, "group") && !(typeof el.group === "string" && ID_RE.test(el.group))) return "bad group";
-  if (own(el, "style")) { const e = styleError(el.style); if (e) return e; }
-  if (own(el, "text") && !str(el.text, MAX_TEXT)) return "bad text";
-  switch (el.type) {
-    case "shape": if (own(el, "kind") && !SHAPES.includes(el.kind)) return "bad shape kind"; break;
-    case "connector":
-      for (const k of ["from", "to"]) if (own(el, k)) { const e = endError(el[k]); if (e) return e; }
-      if (own(el, "mode") && !MODES.includes(el.mode)) return "bad connector mode";
-      for (const k of ["sa", "ea"]) if (own(el, k) && !ARROWS.includes(el[k])) return "bad arrowhead";
-      if (own(el, "lp") && !fin(el.lp, 0, 1)) return "bad label position";
-      break;
-    case "stroke":
-      if (own(el, "tool") && el.tool !== "pen" && el.tool !== "highlighter") return "bad stroke tool";
-      if (own(el, "pts")) {
-        const p = el.pts; if (!Array.isArray(p) || p.length % 2 || p.length > MAX_POINTS * 2) return "bad stroke points";
-        for (let i = 0; i < p.length; i++) if (!fin(p[i], -MAX_SIZE, MAX_SIZE)) return "bad stroke point";
-      }
-      break;
-    case "image": if (own(el, "att") && !pageId(el.att)) return "bad image attachment"; if (own(el, "alt") && !str(el.alt, MAX_TITLE)) return "bad alt text"; break;
-    case "frame": case "group":
-      if (own(el, "title") && !str(el.title, MAX_TITLE)) return "bad title";
-      if (own(el, "fo") && !(typeof el.fo === "string" && KEY_RE.test(el.fo))) return "bad frame order";
-      break;
-    case "note": if (own(el, "md") && !str(el.md, MAX_MD)) return "bad note text"; if (own(el, "doc") && !pageId(el.doc)) return "bad note page"; if (own(el, "po") && !(Number.isInteger(el.po) && el.po >= 1 && el.po <= 9999)) return "bad page order"; if (own(el, "ph") && typeof el.ph !== "boolean") return "bad page-mode flag"; break; // ph: hidden from Page mode (js/whiteboard/edgeless-note-order.js)
-    case "embed": if (own(el, "doc") && !pageId(el.doc)) return "bad linked page"; if (own(el, "url") && !(typeof el.url === "string" && el.url.length <= 2000 && /^https:\/\/[^\s"'<>]+$/.test(el.url))) return "bad web address"; break;
-    case "mindmap": if (own(el, "layout") && !LAYOUTS.includes(el.layout)) return "bad layout"; if (own(el, "ms") && !(Number.isInteger(el.ms) && el.ms >= 0 && el.ms <= 3)) return "bad mind map style"; break;
-    case "mmnode":
-      for (const k of ["map", "parent"]) if (own(el, k) && !(typeof el[k] === "string" && ID_RE.test(el[k]))) return "bad " + k;
-      if (own(el, "ord") && !(typeof el.ord === "string" && KEY_RE.test(el.ord))) return "bad sibling order";
-      if (own(el, "collapsed") && typeof el.collapsed !== "boolean") return "bad collapsed";
-      break;
-  }
-  return null;
+  for (const k of Object.keys(el)) if (!ALLOWED[el.type].includes(k)) return "unknown key " + k.slice(0, 20) + " on " + el.type;
+  return firstError(el, COMMON_RULES) || firstError(el, TYPE_RULES[el.type]);
 }
 /** Why a whole board is invalid, or null: an array of at most MAX_ELEMENTS valid elements with distinct ids and at most
  * MAX_BOARD_POINTS stroke points in all. @param {any} arr @returns {string | null} */
