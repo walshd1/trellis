@@ -2,7 +2,7 @@
 /**
  * Hosted (SaaS) accounts: self sign-up with an e-mail address and a passphrase, e-mail verification, sign-in with the
  * passphrase or a passkey, passphrase reset, sessions, per-account device credentials, organisations (src/account-orgs.js)
- * and the GDPR export and deletion (src/account-gdpr.js). Off unless TRELLIS_SYNC_SAAS=1: then createApp builds this
+ * and the GDPR export and deletion (src/account-gdpr.js); its routes are listed in src/account-routes.js. Off unless TRELLIS_SYNC_SAAS=1: then createApp builds this
  * module and /account/api/… answers; otherwise nothing here runs and /account/… is an ordinary 404. Node built-ins only.
  * Operator guide: docs/saas.md; routes: server/README.md "Hosted accounts"; threat model: docs/SECURITY-MODEL.md §5f.
  *
@@ -65,7 +65,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { atomicWrite } = require("./store");
-const { dropTrailingSlash, HttpError, cookieValue } = require("./http-util");
+const { HttpError, cookieValue } = require("./http-util");
 const { createLimiter, safeJsonParse, coarseIp, secureRequest, requestHost, foreignOrigin, hostCookie, setCookie, loopbackRequest, pinnedOrigin: originPin, requestContext, ipKey } = require("./security");
 const { takeAttempt } = require("./attempts"); // failure limits count attempts in flight (no check-then-act across the hash)
 const WA = require("./webauthn");
@@ -73,13 +73,14 @@ const U = require("./account-util");
 const { createOrgs } = require("./account-orgs");
 const { createChallenges } = require("./account-challenge");
 const G = require("./account-gdpr");
+const { createAccountRoutes } = require("./account-routes");
 const { optionalLog } = require("./log");
 const { readState, writeState } = require("./durable-file");
 const { lockKey } = require("./lock-keys"); // the lock names (SRV-18)
 
 const MIN = 60 * 1000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const SESSION_IDLE = 7 * DAY, SESSION_ABS = 30 * DAY, SESSIONS_MAX = 50, SEEN_FLUSH = 5 * MIN;
-const SIGNUP_TTL = 2 * DAY, RESET_TTL = HOUR, CHALLENGE_TTL = 3 * MIN, PASSKEYS_MAX = 10;
+const SIGNUP_TTL = 2 * DAY, RESET_TTL = HOUR, CHALLENGE_TTL = 3 * MIN;
 const ID_RE = /^[A-Za-z0-9_-]{22}$/;
 const NS_RE = /^[a-f0-9]{64}$/;
 const COOKIE_RE = U.SESSION_COOKIE_RE;
@@ -757,115 +758,11 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     });
   }
 
-  /* ---------- routes ---------- */
-  /** /account/api/… → handled (true) or not ours (false). io: {readJson, send}. */
-  async function route(req, res, url, { readJson, send }) {
-    const p = dropTrailingSlash(url.pathname) || "/";
-    if (p !== "/account/api" && !p.startsWith("/account/api/")) return false;
-    await ready;
-    res.setHeader("Cache-Control", "no-store");
-    res.setHeader("Vary", "Origin");
-    const xo = appOrigin(req);
-    if (xo) { res.setHeader("Access-Control-Allow-Origin", xo); res.setHeader("Access-Control-Expose-Headers", "Content-Disposition, Retry-After"); } // never Allow-Credentials
-    if (req.method === "OPTIONS") return send(res, 204, null, xo ? { "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE", "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Trellis-CSRF, X-Trellis-Pow", "Access-Control-Max-Age": "600" } : {}), true;
-    const M = req.method; const part = p.split("/").slice(3);
-    if (part.join("/").length > 300 || part.length > 6) throw new HttpError(404, "not found");
-    const pub = async (limit = 8192) => { needTransport(req); checkWrite(req, null); return readJson(req, limit); };
-    // ---- public ----
-    if (part[0] === "info" && part.length === 1) return send(res, 200, Object.assign(health(), xo ? { bearer: true, passkeys: passkeysHere(req) } : {})), true;
-    if (M === "POST" && part.length === 1 && part[0] === "signup") return await signup(req, res, await pub(), send), true;
-    if (M === "POST" && part.length === 1 && part[0] === "verify") return await verify(req, res, await pub(), send), true;
-    if (M === "POST" && part.length === 1 && part[0] === "signin") return await signin(req, res, await pub(), send), true;
-    if (M === "POST" && part[0] === "signin" && part[1] === "passkey" && part.length === 3 && part[2] === "options") {
-      await pub(1024);
-      if (!passkeysHere(req)) throw new HttpError(403, "passkeys can't be used from this app's address", { code: "passkeys_origin" });
-      return send(res, 200, { publicKey: { challenge: newChallenge("get", ""), rpId: rpIdOf(req), timeout: 120000, userVerification: config.saasPasskeyUv || "required", allowCredentials: [] } }), true;
-    }
-    if (M === "POST" && part[0] === "signin" && part[1] === "passkey" && part.length === 2) return await passkeySignin(req, res, await pub(16384), send), true;
-    if (M === "POST" && part.length === 1 && part[0] === "reset-request") return await resetRequest(req, res, await pub(), send), true;
-    if (M === "POST" && part.length === 1 && part[0] === "reset") return await reset(req, res, await pub(), send), true;
-    // ---- signed in ----
-    // an organisation's routes reach its node, which may not hold the caller's session (a cluster: see the header)
-    const sess = (await current(req)) || (part[0] === "orgs" ? await remoteSession(req) : null);
-    if (part[0] === "signout" && part.length === 1 && M === "POST") {
-      if (sess) { checkWrite(req, sess); await store.revokeSecret(sess.ns, "account-session", sess.entry.id); audit("account.signout", { target: "account:" + sess.account.id }); }
-      return send(res, 200, { ok: true }, { "Set-Cookie": cookie(req, "", 0) }), true;
-    }
-    if (!sess) throw new HttpError(401, "sign in first", { code: "signed_out" });
-    const body = async (limit = 8192) => { checkWrite(req, sess); return readJson(req, limit); };
-    if (part[0] === "me" && part.length === 1 && M === "GET") { const t = presented(req); return send(res, 200, Object.assign({ csrf: sess.csrf }, t ? { sessionId: U.sessionId(t) } : {}, await view(sess))), true; }
-    if (part[0] === "passphrase" && part.length === 1 && M === "POST") {
-      const b = await body(); await stepUp(sess, { passphrase: b.current });
-      const bad = U.passphraseProblem(b.passphrase); if (bad) throw new HttpError(400, bad, { code: "weak_passphrase" });
-      const pw = await U.hashPassphrase(b.passphrase);
-      await editAccount(sess.ns, a => { a.pw = pw; a.pwChangedAt = iso(); });
-      for (const s of await store.listSecrets(sess.ns, "account-session")) if (s.id !== sess.entry.id) await store.revokeSecret(sess.ns, "account-session", s.id);
-      audit("account.passphrase", { target: "account:" + sess.account.id });
-      sendMail(sess.account.email, `${brand()}: your passphrase was changed`, `The passphrase of your ${brand()} account was changed and your other browsers were signed out. If this wasn't you, reset it at once.\n`, "changed");
-      return send(res, 200, { ok: true }), true;
-    }
-    if (part[0] === "sessions") {
-      if (part.length === 1 && M === "GET") {
-        const all = store.secretsOf(sess.ns, "account-session").map(([, e]) => ({ id: e.id, label: e.label, createdAt: e.createdAt, lastSeenAt: iso(e.seen || 0), ip: e.ip || null, current: e.id === sess.entry.id }));
-        return send(res, 200, { sessions: all }), true;
-      }
-      if (part.length === 2 && M === "DELETE") { await body(1024); const n = await store.revokeSecret(sess.ns, "account-session", String(part[1]).slice(0, 64)); if (!n) throw new HttpError(404, "no such session"); return send(res, 200, { ok: true }), true; }
-      throw new HttpError(405, "method not allowed");
-    }
-    if (part[0] === "passkeys") {
-      if (part.length === 2 && part[1] === "options" && M === "POST") {
-        const b = await body(); await stepUp(sess, b);
-        if (!passkeysHere(req)) throw new HttpError(403, "passkeys can't be added from this app's address", { code: "passkeys_origin" });
-        const a = await editAccount(sess.ns, x => { if (!x.webauthnUser) x.webauthnUser = rid(16); return Object.assign({}, x); });
-        if (a.passkeys.length >= PASSKEYS_MAX) throw new HttpError(409, `at most ${PASSKEYS_MAX} passkeys`, { code: "passkeys_max" });
-        return send(res, 200, { publicKey: { rp: { id: rpIdOf(req), name: brand() }, user: { id: a.webauthnUser, name: a.email, displayName: a.email }, challenge: newChallenge("create", sess.entry.id),
-          pubKeyCredParams: [{ type: "public-key", alg: WA.ALGS.ES256 }, { type: "public-key", alg: WA.ALGS.RS256 }], timeout: 120000, attestation: "none",
-          authenticatorSelection: { residentKey: "required", requireResidentKey: true, userVerification: config.saasPasskeyUv || "required" }, excludeCredentials: a.passkeys.map(pk => ({ type: "public-key", id: pk.id })) } }), true;
-      }
-      if (part.length === 1 && M === "POST") {
-        const b = await body(16384); const cred = b.credential && typeof b.credential === "object" ? b.credential : {};
-        const ch = await takeChallenge(cred, "create", sess.entry.id);
-        if (!ch) throw new HttpError(400, "start again: the challenge expired or was used", { code: "challenge" });
-        let v; try { v = WA.verifyRegistration({ attestationObject: cred.response && cred.response.attestationObject, clientDataJSON: cred.response && cred.response.clientDataJSON, id: cred.rawId || cred.id, challenge: ch, origins: originsOf(req), rpId: rpIdOf(req), requireUv: requireUv() }); }
-        catch (e) { if (!(e instanceof WA.WebAuthnError)) throw e; throw new HttpError(400, "that passkey could not be added: " + e.message, { code: "passkey_" + e.code }); }
-        const pk = { id: v.credId, name: clean(b.name, 64) || "Passkey", spki: v.spki, alg: v.alg, signCount: v.signCount, uv: v.uv, be: v.be, bs: v.bs, createdAt: iso(), lastUsedAt: null };
-        const a = await editAccount(sess.ns, x => { if (x.passkeys.length >= PASSKEYS_MAX) throw new HttpError(409, "too many passkeys", { code: "passkeys_max" }); if (x.passkeys.some(y => y.id === pk.id)) throw new HttpError(409, "that passkey is added already", { code: "passkey_exists" }); x.passkeys.push(pk); return Object.assign({}, x); });
-        if (!store.secretsOf(sess.ns, "account-passkey").length) await store.createSecret(sess.ns, "account-passkey", { secret: "tpu_" + a.webauthnUser, extra: { accountId: a.id } });
-        audit("account.passkey-add", { target: "account:" + a.id, credential: pk.id.slice(0, 16) });
-        return send(res, 201, { ok: true, passkey: { id: pk.id, name: pk.name, createdAt: pk.createdAt } }), true;
-      }
-      if (part.length === 2 && M === "DELETE") {
-        await body(1024);
-        const a = await editAccount(sess.ns, x => { const n = x.passkeys.length; x.passkeys = x.passkeys.filter(y => y.id !== part[1]); if (x.passkeys.length === n) throw new HttpError(404, "no such passkey"); return Object.assign({}, x); });
-        if (!a.passkeys.length) await store.revokeSecret(sess.ns, "account-passkey");
-        audit("account.passkey-remove", { target: "account:" + a.id });
-        return send(res, 200, { ok: true }), true;
-      }
-      throw new HttpError(405, "method not allowed");
-    }
-    if (part[0] === "devices") return await deviceRoute(req, res, part, M, sess, body, send), true;
-    if (part[0] === "export" && part.length === 1 && M === "POST") {
-      const b = await body(); await stepUp(sess, b);
-      audit("account.export", { target: "account:" + sess.account.id });
-      res.writeHead(200, { "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="trellis-account-${iso().slice(0, 10)}.zip"`, "Cache-Control": "no-store" });
-      await G.exportZip({ store, config, ns: sess.ns, account: sess.account, devices, orgs, out: res });
-      res.end(); return true;
-    }
-    if (part[0] === "delete" && part.length === 1 && M === "POST") {
-      const b = await body(); await stepUp(sess, b);
-      const a = await scheduleDelete(sess.ns, { by: "account", keepSession: sess.entry.id });
-      return send(res, 202, { ok: true, deletion: { requestedAt: a.deletion.requestedAt, purgeAt: a.deletion.purgeAt } }), true;
-    }
-    if (part[0] === "delete" && part[1] === "cancel" && part.length === 2 && M === "POST") {
-      await body(1024);
-      if (!sess.account.deletion) throw new HttpError(409, "this account is not being deleted", { code: "not_deleting" });
-      await cancelDelete(sess.ns);
-      return send(res, 200, { ok: true }), true;
-    }
-    if (part[0] === "orgs") return await orgs.route(req, res, { part, M, sess, body, send }), true;
-    if (part[0] !== "__proto__" && ext[part[0]] && ext[part[0]].route) return await ext[part[0]].route(req, res, { part, M, sess, body, send }), true;
-    throw new HttpError(404, "not found");
-  }
+  /* ---------- routes (src/account-routes.js) ---------- */
+  const { route } = createAccountRoutes({
+    config, store, devices, audit, ready, iso, rid, clean, current, remoteSession, presented, needTransport, checkWrite, cookie, appOrigin, editAccount, stepUp, view, sendMail, brand, health: () => health(),
+    newChallenge, takeChallenge, rpIdOf, originsOf, requireUv, passkeysHere, scheduleDelete, cancelDelete, signup, verify, signin, passkeySignin, resetRequest, reset, deviceRoute, orgs, ext,
+  });
 
   /** What GET /health and /account/api/info say about hosted mode (the app shows its account screen from it). */
   const health = () => Object.assign({ saas: true, signup: config.saasSignup !== false, passkeys: true, name: brand(), deleteGraceDays: config.saasDeleteGraceDays }, ...Object.values(ext).map(x => (x.info ? x.info() : {})));
