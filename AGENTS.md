@@ -56,6 +56,9 @@ node scripts/i18n-embed.js --check && node scripts/preload-sync.js --check
 node app/test/arch.test.js && node app/test/dups.test.js && node app/test/comments.test.js
 ```
 
+Functions stay small: a new function has at most 20 decision paths (`scripts/complexity.js`), and the ones above that from
+before the rule may only shrink. For a list of routes use a table (`server/src/route-table.js`) with one handler per row.
+
 Every bug fix comes with a regression test that fails without the fix. Use `TMPDIR` on a fast disk for the server suite
 if `/tmp` is small.
 
@@ -63,7 +66,7 @@ if `/tmp` is small.
 
 | Area | Files |
 |---|---|
-| Sign-in, tokens, scopes, throttling | `server/src/security.js`, `server/src/devices.js` (pairing steps in `server/src/pair-steps.js`), `server/src/transport-sec.js`, `server/src/accounts.js` and `server/src/account-challenge.js`, `server/src/admin.js`, `server/src/oidc.js` and `server/src/oidc-core.js`, `server/src/webauthn.js`, `server/src/auth.js` (`authenticate`, `checkScope`), `server/src/request-stages.js` and `server/src/v1.js` (the order of the checks in `route` and `v1`), `server/src/request-pipeline.js`, `server/src/handlers/secrets.js` (API tokens, phrase sign-in, secret URLs), `server/src/handlers/services.js` (the device routes and their key proof) |
+| Sign-in, tokens, scopes, throttling | `server/src/security.js`, `server/src/devices.js` (pairing steps in `server/src/pair-steps.js`), `server/src/transport-sec.js`, `server/src/accounts.js`, `server/src/account-routes.js` (who may use each route) and `server/src/account-challenge.js`, `server/src/admin.js` and `server/src/admin/` (who may use each route: `routes.js`), `server/src/oidc.js` and `server/src/oidc-core.js`, `server/src/webauthn.js`, `server/src/auth.js` (`authenticate`, `checkScope`), `server/src/request-stages.js` and `server/src/v1.js` (the order of the checks in `route` and `v1`), `server/src/request-pipeline.js`, `server/src/handlers/secrets.js` (API tokens, phrase sign-in, secret URLs), `server/src/handlers/services.js` (the device routes and their key proof) |
 | Request gate (every route declared) | `server/src/inbound.js`, `server/src/inbound-routes.js`, `server/src/route-handlers.js` (the handler of each gate entry) |
 | Shared spaces and roles | `server/src/space-authz.js`, `server/src/space-e2e.js`, `server/src/spaces.js` |
 | MCP connector (scopes per tool, audit) | `server/src/mcp.js`; the local helper `server/src/mcp-stdio.js` |
@@ -87,6 +90,7 @@ The threat model and the guarantees a change must keep are in [docs/SECURITY-MOD
 - **Pinned libraries:** versions and SHA-384 values in `scripts/build-web.js` `VENDOR` and the `<script>` tags of
   `app/index.html`; base-image digests in `server/Dockerfile` and the Compose files.
 - **Ratchet baselines** (`app/test/*-baseline.json`, `app/types/tsc-baseline.json`, `scripts/coverage-baseline.json`,
+  `scripts/complexity-baseline.json`,
   `server/test/sync-io-baseline.json`):
   lower them when a number falls; never raise one to make a change pass.
 - **Validation, limits and the order of checks** on the server (body sizes, rate limits, the inbound gate, origin checks,

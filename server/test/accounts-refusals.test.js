@@ -9,7 +9,7 @@
  *          deleting (a new device while it waits), not_deleting (cancel without one); setPlan refuses bad_plan
  *   PAR-05 mail links: public_url_required on a host that is neither loopback nor configured
  *   PAR-06 an account holds at most ten passkeys: the eleventh is refused with passkeys_max
- *   PAR-07 every code accounts.js throws is asserted by some server test (as WAR-15 does for webauthn.js)
+ *   PAR-07 every code accounts.js and account-routes.js throw is asserted by some server test (as WAR-15 does for webauthn.js)
  * Other suites cover the rest: csrf (PA-xx), https_required (L-admin), passkey codes (PA-18, m-webauthn), devices_max,
  * account_changed, passkeys_unconfigured (w4-auth), owns_orgs (p-accounts-tenant), passkeys_origin (cross-origin). */
 const { test } = require("node:test");
@@ -126,7 +126,7 @@ test("PAR-06 at most ten passkeys: passkeys_max", async () => {
 });
 
 test("PAR-07 every refusal code of accounts.js is asserted by a server test", () => {
-  const src = fs.readFileSync(path.join(__dirname, "..", "src", "accounts.js"), "utf8");
+  const src = ["accounts.js", "account-routes.js"].map(f => fs.readFileSync(path.join(__dirname, "..", "src", f), "utf8")).join("\n");
   const codes = new Set([...src.matchAll(/\bcode: "([a-z_]+)"/g)].map(m => m[1]));
   for (const m of src.matchAll(/tooMany\([^)]*"([a-z_]+)"\)/g)) codes.add(m[1]);
   // passkey_<webauthn code> is built from webauthn.js's codes (WAR-15 covers each); node_down is a cluster peer that
