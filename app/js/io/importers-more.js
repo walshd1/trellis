@@ -22,7 +22,7 @@ const ImportFormats = (() => {
   function htmlText(s) {
     s = String(s || ""); if (!/[<&]/.test(s)) return s.trim();
     return s.replace(/<br\s*\/?>/gi, "\n").replace(/<li(?<!<li[^>]*?<li)[^>]*>/gi, "- ").replace(/<\/(p|div|li|h\d|tr|blockquote)>/gi, "\n").split(/<(?<!<[^>]*?<)[^>]+>/).join("")
-      .replace(/&(#\d+|#x[0-9a-f]+|\w+);/gi, (m, e) => e[0] === "#" ? String.fromCharCode(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : +e.slice(1)) : (ENT[e.toLowerCase()] ?? m))
+      .replace(/&(#\d+|#x[0-9a-f]+|\w+);/gi, (m, e) => { if (e[0] !== "#") return ENT[e.toLowerCase()] ?? m; const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : +e.slice(1); return n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n < 0xe000) ? String.fromCodePoint(n) : m; }) // no such character: left as written
       .replace(/\n{3,}/g, "\n\n").trim();
   }
   /** Date-ish value → "YYYY-MM-DD" / "YYYY-MM-DDTHH:MM" (zoned values move to local time); zero dates → null. */

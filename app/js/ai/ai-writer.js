@@ -144,7 +144,7 @@
   function extractJSON(s) {
     s = String(s || "").trim().replace(/^```(?:json)?\s*|(?:(?<!\s)\s+)?```$/g, "");
     { const r = SJ.parse(s, { maxBytes: 4194304, maxDepth: 64 }); if (r.ok) return r.value; }
-    const m = s.match(/[[{](?<![[{][\s\S]*?[[{])[\s\S]*[\]}]/); if (m) { const r = SJ.parse(m[0], { maxBytes: 4194304, maxDepth: 64 }); if (r.ok) return r.value; }
+    const a = s.search(/[[{]/), z = Math.max(s.lastIndexOf("]"), s.lastIndexOf("}")); if (a >= 0 && z > a) { const r = SJ.parse(s.slice(a, z + 1), { maxBytes: 4194304, maxDepth: 64 }); if (r.ok) return r.value; }
     throw err("bad_json", IT("errJson"));
   }
   const webAdapter = Object.assign((input, o = {}) => webText(input, o).then(text => ({ text, truncated: false })), {

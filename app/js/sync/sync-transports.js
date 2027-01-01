@@ -13,6 +13,7 @@ const TrellisSyncTransports = (() => {
   /** The transports over js/sync/sync.js's internals I. */
   function make(I) {
     const { SJ, FORMAT, FOLDER, isSyncFile, readCapped } = I;
+    const IN = (typeof TrellisInbound === "object" && TrellisInbound) || require("../../lib/inbound.js"); // Node: the tests
     /* Google Drive through the claude.ai connector. update_file can't change content, so write = create a new file, then trash the old one. */
     function b64ToText(s) {
       const clean = String(s).replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/");
@@ -97,16 +98,16 @@ const TrellisSyncTransports = (() => {
       const ensure = () => ready || (ready = (async () => {
         const r = await api("/v1/webdav", { method: "GET" });
         if (!r.ok) throw { code: r.status === 401 || r.status === 403 ? "needs_reauth" : "server_unavailable", message: r.status === 404 ? "Your sync server can't relay WebDAV (update it, or ask its admin to allow it)." : `The sync server's WebDAV relay answered HTTP ${r.status}.` };
-        const j = await TrellisInbound.answer("server.api", r);
+        const j = await IN.answer("server.api", r);
         if (!j || j.url !== want) {
           const put = await api("/v1/webdav", { method: "PUT", body: JSON.stringify({ url: want }) });
-          if (!put.ok) { const e = await TrellisInbound.answer("server.api", put); throw { code: "tool_error", message: "The sync server won't relay to this WebDAV address: " + ((e && (e.message || e.error)) || "HTTP " + put.status) }; }
+          if (!put.ok) { const e = await IN.answer("server.api", put); throw { code: "tool_error", message: "The sync server won't relay to this WebDAV address: " + ((e && (e.message || e.error)) || "HTTP " + put.status) }; }
         }
       })().catch(e => { ready = null; throw e; }));
       return async (url, init = {}) => {
         await ensure();
         const r = await api("/v1/webdav/request", { method: "POST", body: JSON.stringify({ method: init.method || "GET", url, headers: init.headers || {}, body: init.body == null ? undefined : String(init.body) }) });
-        const j = await TrellisInbound.answer("server.api", r, null, { maxBytes: 67108864, maxChars: 67108864 });
+        const j = await IN.answer("server.api", r, null, { maxBytes: 67108864, maxChars: 67108864 });
         if (!r.ok || !j) return { ok: false, status: r.status === 403 ? 403 : 502, headers: { get: () => null }, text: async () => String((j && (j.message || j.error)) || "") };
         const h = j.headers || {};
         return { ok: j.status >= 200 && j.status < 300, status: j.status, headers: { get: k => h[String(k).toLowerCase()] || null }, text: async () => String(j.body || "") };

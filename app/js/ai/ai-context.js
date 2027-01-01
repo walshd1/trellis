@@ -60,7 +60,7 @@
     src.replace(/beginbfchar(?<!beginbfchar(?:(?!endbfchar)[\s\S])*?beginbfchar)([\s\S]*?)endbfchar/g, (x, b) => { b.replace(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>/g, (y, c, u) => { map.set(c.toLowerCase(), hexTxt(u)); w = Math.max(w, c.length); return y; }); return x; });
     src.replace(/beginbfrange(?<!beginbfrange(?:(?!endbfrange)[\s\S])*?beginbfrange)([\s\S]*?)endbfrange/g, (x, b) => { b.replace(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*(<([0-9a-fA-F]+)>|\[([^\]]*)\])/g, (y, a, z, all, u, arr) => {
       const lo = parseInt(a, 16), hi = Math.min(parseInt(z, 16), lo + 4096, lo + left); left -= Math.max(0, hi - lo) + 1; const list = arr ? (arr.match(/<([0-9a-fA-F]+)>/g) || []).map(h => h.slice(1, -1)) : null;
-      for (let c = lo; c <= hi; c++) { const key = c.toString(16).padStart(a.length, "0"); map.set(key, list ? (list[c - lo] ? hexTxt(list[c - lo]) : "") : String.fromCharCode(parseInt(u, 16) + c - lo)); }
+      for (let c = lo; c <= hi; c++) { const key = c.toString(16).padStart(a.length, "0"); map.set(key, list ? (list[c - lo] ? hexTxt(list[c - lo]) : "") : hexTxt(u.slice(0, -4)) + String.fromCharCode(parseInt(u.slice(-4), 16) + c - lo)); }
       w = Math.max(w, a.length); return y; }); return x; });
     return w;
   }
