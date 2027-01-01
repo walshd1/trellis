@@ -1,6 +1,7 @@
 /* A /regex/ typed in a search cannot freeze the page (js/notes/search-query.js): the time budget also holds inside one long note.
  *   SRX-01 patterns with several repeats stop near the budget on a hostile note, and the search says that it ran out of time
  *   SRX-02 what a search finds and highlights is what the plain regular expression finds
+ *   SRX-03 thousands of brackets or NOTs are an error in the query, not a crash
  * Run: node app/test/search-regex.test.js */
 "use strict";
 const assert = require("node:assert");
@@ -25,4 +26,11 @@ for (const src of ["alpha\\s+\\w+", "^alpha", "\\d+", "x\\d{2,}", "end\\.$", "al
   assert.deepStrictEqual(got.filter(Boolean), (text.match(new RegExp(src, "gi")) || []).filter(Boolean), src);
 }
 console.log("  ok - SRX-02 it finds what the plain regular expression finds");
-console.log("search-regex.test.js: 2 checks passed");
+
+/* SRX-03 */
+for (const t of ["(".repeat(20000) + "a" + ")".repeat(20000), "NOT ".repeat(20000) + "a", "(".repeat(501)]) {
+  const c = SearchQuery.compile(t); assert.ok(c.errors.length, "the query's fault is shown"); assert.strictEqual(c.test(doc("a")), false);
+}
+assert.strictEqual(SearchQuery.compile("(".repeat(100) + "a" + ")".repeat(100)).test(doc("a")), true);
+console.log("  ok - SRX-03 thousands of brackets or NOTs are an error in the query, not a crash");
+console.log("search-regex.test.js: 3 checks passed");

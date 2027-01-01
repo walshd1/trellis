@@ -155,6 +155,7 @@ const SearchQuery = (() => {
   function parse(q) {
     const toks = tokenize(q); let i = 0; const errors = [];
     const has = { paren: toks.some(t => t.t === "(") };
+    if (toks.filter(t => t.t === "(" || t.t === "-").length > 500) return { ast: { k: "bad", e: err("paren") }, errors, has }; // each may be one level of calls deeper
     const unary = () => {
       const tk = toks[i];
       if (tk.t === "-") { i++; if (!toks[i] || toks[i].t === "OR" || toks[i].t === ")") return null; const u = unary(); return u ? { k: "not", c: u } : null; }
