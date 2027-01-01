@@ -18,67 +18,97 @@ const RE_AFTER_WORD = new Set(["return", "typeof", "instanceof", "in", "of", "ne
 const isIdent = c => /[\w$\u0080-\uffff]/.test(c);
 const isSpace = c => c === " " || c === "\t" || c === "\n" || c === "\r" || c === "\v" || c === "\f" || c === "\u00a0" || c === "\ufeff";
 
+const isDigit = c => c >= "0" && c <= "9";
+const isBlank = c => c === " " || c === "\t";
+
+/* The stripper's state st: s the source, n its length, i the next character, out what is kept so far, last the kind of
+ * the last significant token: "word" (its text in lastWord), "num", "str", "close" (")" or "]"), "brace" ("}"), "op"
+ * (anything else); braces: per open "{" in code, true when it opens a template substitution ${. */
+/** Keep the source up to end as one token of kind last (without a kind: the last token stays what it was). */
+function keep(st, end, last) { st.out += st.s.slice(st.i, end); st.i = end; if (last) st.last = last; }
+const atLineStart = st => st.out.length === 0 || st.out[st.out.length - 1] === "\n";
+/** Whether a "/" here starts a regular expression: where an expression is expected, not after a value. */
+const expectsExpression = st => st.last === "op" || st.last === "brace" || (st.last === "word" && RE_AFTER_WORD.has(st.lastWord));
+/** The first index from k on whose character test() refuses (at most n). */
+function skip(st, k, test) { while (k < st.n && test(st.s[k])) k++; return k; }
+
+/** A removed comment (body, st.i already after it): what has to stay of the line or the gap it was in. */
+function closeGap(st, body, block) {
+  const { s, n } = st;
+  if (atLineStart(st)) { // nothing before it on its line: drop the line when nothing follows either
+    const k = skip(st, st.i, isBlank);
+    if (k < n && s[k] !== "\n" && s[k] !== "\r") return;
+    st.i = k; if (s[st.i] === "\r") st.i++; if (s[st.i] === "\n") st.i++;
+  } else if (block && /[\n\r\u2028\u2029]/.test(body)) st.out += "\n";
+  else if (block && st.i < n && !isSpace(s[st.i])) st.out += " ";
+}
+function comment(st) {
+  const { s, n, i } = st, block = s[i + 1] === "*";
+  const end = block ? s.indexOf("*/", i + 2) : s.indexOf("\n", i + 2);
+  const stop = end < 0 ? n : block ? end + 2 : end, body = s.slice(i, stop);
+  if (block && (body[2] === "!" || /@license|@preserve/.test(body))) { keep(st, stop); return; }
+  let k = st.out.length; while (k > 0 && isBlank(st.out[k - 1])) k--;
+  st.out = st.out.slice(0, k); st.i = stop;
+  closeGap(st, body, block);
+}
+function quoted(st) {
+  const { s, n } = st, quote = s[st.i];
+  let k = st.i + 1; while (k < n && s[k] !== quote && s[k] !== "\n") k += s[k] === "\\" ? 2 : 1;
+  keep(st, k + 1, "str");
+}
+/** Template text from st.i on, up to the closing "`" or a "${": after the opening "`", and after the "}" that closes a
+ *  substitution. */
+function templateText(st) {
+  const { s, n } = st;
+  for (let k = st.i; k < n; k++) {
+    if (s[k] === "\\") k++;
+    else if (s[k] === "`") { keep(st, k + 1, "str"); return; }
+    else if (s[k] === "$" && s[k + 1] === "{") { keep(st, k + 2, "op"); st.braces.push(true); return; }
+  }
+  keep(st, n);
+}
+function template(st) { keep(st, st.i + 1); templateText(st); }
+function regExp(st) {
+  const { s, n } = st;
+  let k = st.i + 1, inClass = false;
+  for (; k < n && s[k] !== "\n"; k++) {
+    if (s[k] === "\\") k++;
+    else if (s[k] === "/" && !inClass) break;
+    else if (s[k] === "[") inClass = true;
+    else if (s[k] === "]") inClass = false;
+  }
+  keep(st, skip(st, k + 1, isIdent), "str"); // with its flags
+}
+function slash(st) {
+  const next = st.s[st.i + 1];
+  if (next === "/" || next === "*") comment(st);
+  else if (expectsExpression(st)) regExp(st);
+  else keep(st, st.i + 1, "op");
+}
+function openBrace(st) { st.braces.push(false); keep(st, st.i + 1, "op"); }
+function closeBrace(st) {
+  const ofTemplate = st.braces.pop();
+  keep(st, st.i + 1, ofTemplate ? undefined : "brace");
+  if (ofTemplate) templateText(st);
+}
+function close(st) { keep(st, st.i + 1, "close"); }
+/** What starts with a character that has no row in BY_CHARACTER: white space, a number, a word or an operator. */
+function other(st) {
+  const { s, i } = st, c = s[i], d = s[i + 1];
+  if (isSpace(c)) keep(st, i + 1);
+  else if (isDigit(c) || (c === "." && isDigit(d || ""))) keep(st, skip(st, i + 1, x => /[\w.]/.test(x)), "num");
+  else if (isIdent(c) || c === "#") { const end = skip(st, i + 1, isIdent); st.lastWord = s.slice(i, end); keep(st, end, "word"); }
+  else if ((c === "+" || c === "-") && d === c) keep(st, i + 2, "close"); // a ++ / -- is mostly postfix: "/" after it divides
+  else keep(st, i + 1, "op");
+}
+const BY_CHARACTER = new Map([["/", slash], ["'", quoted], ['"', quoted], ["`", template], ["{", openBrace], ["}", closeBrace], [")", close], ["]", close]]);
+
 /** src → the same source without comments (see the header for what is kept). */
 function strip(src) {
-  const s = String(src); const n = s.length; let out = ""; let i = 0;
-  // last significant token: "word" (with its text), "num", "str", "close" (")" or "]"), "brace" ("}"), "op" (anything else)
-  let last = "op", lastWord = "";
-  const braces = []; // per open "{" in code: true when it opens a template substitution ${
-  if (s.startsWith("#!")) { const e = s.indexOf("\n"); out = e < 0 ? s : s.slice(0, e); i = e < 0 ? n : e; }
-  const trimTail = () => { let k = out.length; while (k > 0 && (out[k - 1] === " " || out[k - 1] === "\t")) k--; out = out.slice(0, k); };
-  const atLineStart = () => out.length === 0 || out[out.length - 1] === "\n";
-  function template() { // s[i] is "`" or we resume after "}" closing a substitution; copies up to the closing "`" or a "${"
-    while (i < n) {
-      const c = s[i];
-      if (c === "\\") { out += s.slice(i, i + 2); i += 2; continue; }
-      if (c === "`") { out += c; i++; last = "str"; return; }
-      if (c === "$" && s[i + 1] === "{") { out += "${"; i += 2; braces.push(true); last = "op"; return; }
-      out += c; i++;
-    }
-  }
-  while (i < n) {
-    const c = s[i], d = s[i + 1];
-    if (c === "/" && (d === "/" || d === "*")) {
-      const block = d === "*"; const end = block ? s.indexOf("*/", i + 2) : s.indexOf("\n", i + 2);
-      const stop = end < 0 ? n : block ? end + 2 : end; const body = s.slice(i, stop);
-      if (block && (body[2] === "!" || /@license|@preserve/.test(body))) { out += body; i = stop; continue; }
-      trimTail(); i = stop;
-      if (atLineStart()) { // nothing before it on its line: drop the line when nothing follows either
-        let k = i; while (k < n && (s[k] === " " || s[k] === "\t")) k++;
-        if (k >= n || s[k] === "\n" || s[k] === "\r") { i = k; if (s[i] === "\r") i++; if (s[i] === "\n") i++; }
-      } else if (block && /[\n\r\u2028\u2029]/.test(body)) out += "\n";
-      else if (block && i < n && !isSpace(s[i])) out += " ";
-      continue;
-    }
-    if (c === "'" || c === '"') {
-      let k = i + 1; while (k < n && s[k] !== c && s[k] !== "\n") k += s[k] === "\\" ? 2 : 1;
-      out += s.slice(i, k + 1); i = k + 1; last = "str"; continue;
-    }
-    if (c === "`") { out += c; i++; template(); continue; }
-    if (c === "/") {
-      const regex = last === "op" || last === "brace" || (last === "word" && RE_AFTER_WORD.has(lastWord));
-      if (regex) {
-        let k = i + 1, cls = false;
-        while (k < n) { const x = s[k]; if (x === "\\") { k += 2; continue; } if (x === "\n") break; if (cls) { if (x === "]") cls = false; } else if (x === "[") cls = true; else if (x === "/") break; k++; }
-        k++; while (k < n && isIdent(s[k])) k++; // flags
-        out += s.slice(i, k); i = k; last = "str"; continue;
-      }
-      out += c; i++; last = "op"; continue;
-    }
-    if (c === "{") { braces.push(false); out += c; i++; last = "op"; continue; }
-    if (c === "}") {
-      const t = braces.pop(); out += c; i++;
-      if (t) template(); else last = "brace";
-      continue;
-    }
-    if (c === ")" || c === "]") { out += c; i++; last = "close"; continue; }
-    if (isSpace(c)) { out += c; i++; continue; }
-    if (/[0-9]/.test(c) || (c === "." && /[0-9]/.test(d || ""))) { let k = i + 1; while (k < n && /[\w.]/.test(s[k])) k++; out += s.slice(i, k); i = k; last = "num"; continue; }
-    if (isIdent(c) || c === "#") { let k = i + 1; while (k < n && isIdent(s[k])) k++; lastWord = s.slice(i, k); out += lastWord; i = k; last = "word"; continue; }
-    if ((c === "+" || c === "-") && d === c) { out += c + d; i += 2; last = "close"; continue; } // a ++ / -- is mostly postfix: "/" after it divides
-    out += c; i++; last = "op";
-  }
-  return out;
+  const s = String(src), st = { s, n: s.length, i: 0, out: "", last: "op", lastWord: "", braces: [] };
+  if (s.startsWith("#!")) { const e = s.indexOf("\n"); keep(st, e < 0 ? st.n : e); }
+  while (st.i < st.n) (BY_CHARACTER.get(s[st.i]) || other)(st);
+  return st.out;
 }
 /** UTF-8 bytes of src without comments. */
 const codeBytes = src => Buffer.byteLength(strip(src));

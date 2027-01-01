@@ -44,42 +44,72 @@ const prioIn = p => { p = parseInt(p, 10); if (!(p > 0)) return 0; return p === 
 const uidOf = t => (t.ext && t.ext.caldav && t.ext.caldav.uid) || `${t.id}@trellis`;
 const nameOf = t => (t.ext && t.ext.caldav && t.ext.caldav.name) || t.id;
 
-function taskToIcs(t, s) {
-  const L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Trellis//Trellis CalDAV//EN", "CALSCALE:GREGORIAN", "BEGIN:VTODO"];
-  const add = (name, value, params = "") => L.push(`${name}${params}:${value}`);
-  add("UID", I.escText(uidOf(t)));
-  add("DTSTAMP", I.utcStamp(t.updatedAt || t.createdAt || 0));
-  if (t.createdAt) add("CREATED", I.utcStamp(t.createdAt));
-  add("LAST-MODIFIED", I.utcStamp(t.updatedAt || t.createdAt || 0));
-  add("SUMMARY", I.escText(t.title || "Untitled"));
-  if (t.notes) add("DESCRIPTION", I.escText(t.notes));
-  if (t.location) add("LOCATION", I.escText(t.location));
-  const st = I.fromTrellis(t.start), du = I.fromTrellis(t.due);
-  // RFC 5545: DTSTART and DUE must share a value type and DTSTART must not be after DUE. Otherwise keep start privately.
+/** One content line (not folded yet). */
+const line = (name, value, params = "") => `${name}${params}:${value}`;
+const isDone = t => t.status === "done" || t.status === "archived";
+
+/** DTSTART and DUE. RFC 5545: they must share a value type and DTSTART must not be after DUE; otherwise the start is kept
+ *  in a property of our own. */
+function dateLines(t) {
+  const L = [], st = I.fromTrellis(t.start), du = I.fromTrellis(t.due);
   const startOk = st && (!du || ((t.start.length === 10) === (t.due.length === 10) && t.start <= t.due));
-  if (st && startOk) add("DTSTART", st.value, st.params);
-  else if (st) add("X-TRELLIS-START", t.start);
-  if (du) add("DUE", du.value, du.params);
-  const done = t.status === "done" || t.status === "archived";
-  add("STATUS", t.cancelled ? "CANCELLED" : done ? "COMPLETED" : (t.percent || 0) > 0 ? "IN-PROCESS" : "NEEDS-ACTION");
-  if (done && t.completedAt) add("COMPLETED", I.utcStamp(t.completedAt));
-  if (done) add("PERCENT-COMPLETE", "100"); else if ((t.percent || 0) > 0) add("PERCENT-COMPLETE", String(Math.round(t.percent)));
-  if (t.priority) add("PRIORITY", String(PRIO_OUT[t.priority] || 0));
+  if (startOk) L.push(line("DTSTART", st.value, st.params));
+  else if (st) L.push(line("X-TRELLIS-START", t.start));
+  if (du) L.push(line("DUE", du.value, du.params));
+  return L;
+}
+/** STATUS, COMPLETED and PERCENT-COMPLETE. */
+function stateLines(t) {
+  const done = isDone(t), begun = (t.percent || 0) > 0;
+  const L = [line("STATUS", t.cancelled ? "CANCELLED" : done ? "COMPLETED" : begun ? "IN-PROCESS" : "NEEDS-ACTION")];
+  if (done && t.completedAt) L.push(line("COMPLETED", I.utcStamp(t.completedAt)));
+  if (done) L.push(line("PERCENT-COMPLETE", "100")); else if (begun) L.push(line("PERCENT-COMPLETE", String(Math.round(t.percent))));
+  return L;
+}
+/** PRIORITY, CATEGORIES (tags, and contexts as "@ctx") and RRULE. */
+function planningLines(t) {
+  const L = [];
+  if (t.priority) L.push(line("PRIORITY", String(PRIO_OUT[t.priority] || 0)));
   const cats = [...(t.tags || []), ...(t.contexts || []).map(c => "@" + c)];
-  if (cats.length) add("CATEGORIES", cats.map(I.escText).join(","));
-  if (t.recurrence) { const rr = T.Recur.toRRule(t.recurrence); if (rr) add("RRULE", rr); }
+  if (cats.length) L.push(line("CATEGORIES", cats.map(I.escText).join(",")));
+  const rr = t.recurrence ? T.Recur.toRRule(t.recurrence) : null;
+  if (rr) L.push(line("RRULE", rr));
+  return L;
+}
+/** The parent task as RELATED-TO (none when it is not in the library). */
+function parentLines(t, s) {
   const parent = (t.relations || []).find(r => r.kind === "parenttask" && s.tasks && s.tasks[r.taskId]);
-  if (parent) add("RELATED-TO", I.escText(uidOf(s.tasks[parent.taskId])), ";RELTYPE=PARENT");
-  const ext = (t.ext && t.ext.caldav && Array.isArray(t.ext.caldav.extra)) ? t.ext.caldav.extra : [];
-  for (const raw of ext) if (typeof raw === "string" && /^[A-Z][A-Z0-9-]*[;:]/i.test(raw)) L.push(raw);
-  for (const r of t.reminders || []) {
-    let trig = null;
-    if (r.type === "abs" && typeof r.at === "string" && r.at.length > 10) { const d = new Date(+r.at.slice(0, 4), +r.at.slice(5, 7) - 1, +r.at.slice(8, 10), +r.at.slice(11, 13), +r.at.slice(14, 16)); trig = `TRIGGER;VALUE=DATE-TIME:${I.utcStamp(d.getTime())}`; }
-    else if (r.type === "rel" && typeof r.offsetMin === "number") trig = `TRIGGER;RELATED=${r.anchor === "start" ? "START" : "END"}:${I.minToDuration(r.offsetMin)}`;
-    if (trig) L.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${I.escText(t.title || "Reminder")}`, trig, `X-TRELLIS-REMINDER-ID:${I.escText(r.id || "")}`, "END:VALARM");
+  return parent ? [line("RELATED-TO", I.escText(uidOf(s.tasks[parent.taskId])), ";RELTYPE=PARENT")] : [];
+}
+/** The properties a client sent that Trellis has no field for, as they came. */
+function keptLines(t) {
+  const extra = t.ext && t.ext.caldav && Array.isArray(t.ext.caldav.extra) ? t.ext.caldav.extra : [];
+  return extra.filter(raw => typeof raw === "string" && /^[A-Z][A-Z0-9-]*[;:]/i.test(raw));
+}
+/** A reminder's TRIGGER line: a UTC time, or a duration before the due or start date; null when it has neither. */
+function triggerLine(r) {
+  if (r.type === "abs" && typeof r.at === "string" && r.at.length > 10) {
+    const d = new Date(+r.at.slice(0, 4), +r.at.slice(5, 7) - 1, +r.at.slice(8, 10), +r.at.slice(11, 13), +r.at.slice(14, 16));
+    return line("TRIGGER", I.utcStamp(d.getTime()), ";VALUE=DATE-TIME");
   }
-  L.push("END:VTODO", "END:VCALENDAR");
-  return L.map(I.fold).join("\r\n") + "\r\n";
+  if (r.type === "rel" && typeof r.offsetMin === "number") return line("TRIGGER", I.minToDuration(r.offsetMin), `;RELATED=${r.anchor === "start" ? "START" : "END"}`);
+  return null;
+}
+/** A reminder as a VALARM. */
+function alarmLines(t, r) {
+  const trigger = triggerLine(r);
+  return trigger ? ["BEGIN:VALARM", "ACTION:DISPLAY", line("DESCRIPTION", I.escText(t.title || "Reminder")), trigger, line("X-TRELLIS-REMINDER-ID", I.escText(r.id || "")), "END:VALARM"] : [];
+}
+/** A task as a VCALENDAR with one VTODO. s: the library, for the parent task's UID. */
+function taskToIcs(t, s) {
+  const changed = I.utcStamp(t.updatedAt || t.createdAt || 0);
+  const L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Trellis//Trellis CalDAV//EN", "CALSCALE:GREGORIAN", "BEGIN:VTODO", line("UID", I.escText(uidOf(t))), line("DTSTAMP", changed)];
+  if (t.createdAt) L.push(line("CREATED", I.utcStamp(t.createdAt)));
+  L.push(line("LAST-MODIFIED", changed), line("SUMMARY", I.escText(t.title || "Untitled")));
+  if (t.notes) L.push(line("DESCRIPTION", I.escText(t.notes)));
+  if (t.location) L.push(line("LOCATION", I.escText(t.location)));
+  const rest = [dateLines(t), stateLines(t), planningLines(t), parentLines(t, s), keptLines(t), (t.reminders || []).flatMap(r => alarmLines(t, r)), ["END:VTODO", "END:VCALENDAR"]];
+  return L.concat(...rest).map(I.fold).join("\r\n") + "\r\n";
 }
 
 /** Parse a client VCALENDAR body into task fields. Throws 400/415-style HttpErrors on bad input. */
@@ -147,6 +177,11 @@ function icsToFields(text, nowMs) {
   return f;
 }
 
+/** The task fields of a received VTODO (icsToFields), for a task of project projectId. */
+function fieldsToProps(f, projectId) {
+  return { title: f.title, notes: f.notes, location: f.location, start: f.start, due: f.due, cancelled: f.cancelled, percent: f.percent, priority: f.priority, tags: f.tags, contexts: f.contexts, recurrence: f.recurrence, reminders: f.reminders, projectId };
+}
+
 /* ---------------- XML request parsing ---------------- */
 /** Requested properties inside the first DAV:prop element: [{ns, name}]. Namespaces are resolved with XML scoping: a prefix
  *  (or the default namespace) declared on an element applies to that element and its children only, so a body that
@@ -212,6 +247,25 @@ function responseXml(href, found, missing) {
 }
 const statusXml = (href, code, text) => `<d:response><d:href>${xmlEsc(href)}</d:href><d:status>HTTP/1.1 ${code} ${text}</d:status></d:response>`;
 const multistatus = (body, extra = "") => `<?xml version="1.0" encoding="utf-8"?>\n<d:multistatus xmlns:d="DAV:" xmlns:c="${NS.c}" xmlns:cs="${NS.cs}" xmlns:ic="${NS.ic}">${body}${extra}</d:multistatus>`;
+
+const DAV_LEVEL = "1, 2, 3, calendar-access, extended-mkcol";
+const METHODS = "OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, PROPPATCH, REPORT, MKCALENDAR, MKCOL";
+const davError = name => `<?xml version="1.0" encoding="utf-8"?><d:error xmlns:d="DAV:"><d:${name}/></d:error>`;
+/** The ETags of an If-Match or If-None-Match header (a weak one compares like a strong one). */
+const etagList = h => String(h).split(",").map(x => x.trim().replace(/^W\//, ""));
+/** The display name and colour a MKCALENDAR or PROPPATCH body sets (regular expression matches, or null). */
+const sentName = xml => /<(?:[\w.-]+:)?displayname>([^<]*)</.exec(xml);
+const sentColor = xml => /<(?:[\w.-]+:)?calendar-color[^<>]*>([^<]*)</.exec(xml); // [^<>]: linear (see requestedProps)
+/** The item name in an address of a calendar-multiget, or null (not an item, or a malformed one: answered 404, not a 500). */
+function itemNameIn(h) {
+  const path = (() => { try { return new URL(h, "http://x").pathname; } catch { return h; } })();
+  const m = /\/([^/]+)\.ics$/.exec(path); if (!m) return null;
+  try { return decodeURIComponent(m[1]); } catch { return null; }
+}
+/** The path below /dav in its decoded parts. */
+const segmentsOf = pathname => pathname.slice(BASE.length).split("/").filter(Boolean).map(x => { try { return decodeURIComponent(x); } catch { throw new HttpError(400, "bad path"); } });
+/** The handler of a method in a table of handlers, or null. */
+const methodIn = (table, method) => (Object.hasOwn(table, method) ? table[method] : null);
 
 function createCalDav(service, config, clock = () => new Date()) {
   /* ---------- model helpers over a snapshot ---------- */
@@ -316,210 +370,258 @@ function createCalDav(service, config, clock = () => new Date()) {
   }
   const respond = (href, values, wanted, allprop) => { const { found, missing } = pick(values, wanted, allprop); return responseXml(href, found, missing); };
 
-  /* ---------- request handling ---------- */
-  async function handle(req, res, ns, url) {
-    const M = req.method;
-    let p = url.pathname;
-    const dav = { DAV: "1, 2, 3, calendar-access, extended-mkcol", Allow: "OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, PROPPATCH, REPORT, MKCALENDAR, MKCOL" };
-    if (M === "OPTIONS") return send(res, 200, "", dav);
-    const segs = p.slice(BASE.length).split("/").filter(Boolean).map(x => { try { return decodeURIComponent(x); } catch { throw new HttpError(400, "bad path"); } });
-    const xmlOut = (status, body) => send(res, status, body, { "Content-Type": "application/xml; charset=utf-8", DAV: dav.DAV });
-    const badSyncToken = () => xmlOut(403, `<?xml version="1.0" encoding="utf-8"?><d:error xmlns:d="DAV:"><d:valid-sync-token/></d:error>`);
-    const readXml = async () => (await readBody(req, config.maxJsonBody)).toString("utf8");
+  /* ---------- request handling ----------
+     Every handler below gets q = {req, res, ns, method, segs, cid (the collection's id), name (the item's)}. */
+  const notFound = () => new HttpError(404, "not found");
+  const notAllowed = () => new HttpError(405, "method not allowed");
+  const xmlOut = (q, status, body) => send(q.res, status, body, { "Content-Type": "application/xml; charset=utf-8", DAV: DAV_LEVEL });
+  const readXml = async q => (await readBody(q.req, config.maxJsonBody)).toString("utf8");
+  const plainOf = async q => (await service.getPlain(q.ns)).snapshot;
+  /** A PROPFIND body → respondAs(href, values): the response for one address with the properties it asks for. */
+  function propfindReader(xml) {
+    const wanted = requestedProps(xml);
+    return { wanted, respondAs: (href, values) => respond(href, values, wanted || [], !wanted) };
+  }
 
-    // ----- root, principal, home -----
-    if (segs.length === 0 || (segs.length === 1 && (segs[0] === "principal" || segs[0] === "calendars"))) {
-      if (M === "GET" || M === "HEAD") return send(res, 200, "Trellis CalDAV: add this server to a CalDAV client with your sync token as the password.\n", { "Content-Type": "text/plain; charset=utf-8", DAV: dav.DAV });
-      if (M === "REPORT") { await readXml(); return xmlOut(207, multistatus("")); }
-      if (M !== "PROPFIND") throw new HttpError(405, "method not allowed");
-      const xml = await readXml();
-      const wanted = requestedProps(xml); const allprop = !wanted;
-      const depth = String(req.headers.depth ?? "1");
-      const self = segs.length === 0 ? `${BASE}/` : `${BASE}/${segs[0]}/`;
-      const base = segs.length === 0 ? rootProps() : segs[0] === "principal" ? principalProps() : homeProps();
-      let body = respond(self, base, wanted || [], allprop);
-      if (segs[0] === "calendars" && depth !== "0") {
-        const { snapshot: s } = await service.getPlain(ns);
-        for (const c of collections(s)) body += respond(collHref(c.id), collProps(s, c), wanted || [], allprop);
+  /* ----- root, principal, home ----- */
+  const ENTRY = {
+    GET: q => send(q.res, 200, "Trellis CalDAV: add this server to a CalDAV client with your sync token as the password.\n", { "Content-Type": "text/plain; charset=utf-8", DAV: DAV_LEVEL }),
+    HEAD: q => ENTRY.GET(q),
+    async REPORT(q) { await readXml(q); return xmlOut(q, 207, multistatus("")); },
+    async PROPFIND(q) {
+      const { respondAs } = propfindReader(await readXml(q));
+      const [which] = q.segs; // none: the root
+      let body = respondAs(which ? `${BASE}/${which}/` : `${BASE}/`, !which ? rootProps() : which === "principal" ? principalProps() : homeProps());
+      if (which === "calendars" && String(q.req.headers.depth ?? "1") !== "0") {
+        const s = await plainOf(q);
+        for (const c of collections(s)) body += respondAs(collHref(c.id), collProps(s, c));
       }
-      return xmlOut(207, multistatus(body));
-    }
-    if (segs[0] !== "calendars") throw new HttpError(404, "not found");
-    const cid = segs[1];
-    if (!cid || !NAME_RE.test(cid)) throw new HttpError(404, "not found");
+      return xmlOut(q, 207, multistatus(body));
+    },
+  };
 
-    // ----- collection -----
-    if (segs.length === 2) {
-      if (M === "MKCALENDAR" || M === "MKCOL") {
-        const xml = await readXml();
-        const dn = /<(?:[\w.-]+:)?displayname>([^<]*)</.exec(xml);
-        const color = /<(?:[\w.-]+:)?calendar-color[^<>]*>([^<]*)</.exec(xml); // [^<>]: linear (see requestedProps)
-        const r = await service.mutate(ns, (s, now) => {
-          if (cid === INBOX || (s.projects && s.projects[cid])) return { __noWrite: true, value: { exists: true } };
-          const pr = T.createProject(s, { name: (dn && xmlUnesc(dn[1]).trim()) || cid }, now);
-          delete s.projects[pr.id]; pr.id = cid; if (color && /^#[0-9a-f]{6}/i.test(color[1])) pr.color = color[1].slice(0, 7); s.projects[cid] = pr;
-          return { exists: false };
-        });
-        if (r.exists) return xmlOut(405, `<?xml version="1.0" encoding="utf-8"?><d:error xmlns:d="DAV:"><d:resource-must-be-null/></d:error>`);
-        return send(res, 201, "", { DAV: dav.DAV });
-      }
-      if (M === "PROPPATCH") {
-        const xml = await readXml();
-        const dn = /<(?:[\w.-]+:)?displayname>([^<]*)</.exec(xml);
-        const color = /<(?:[\w.-]+:)?calendar-color[^<>]*>([^<]*)</.exec(xml); // [^<>]: linear (see requestedProps)
-        const ok = [], denied = [];
-        await service.mutate(ns, (s, now) => {
-          const pr = cid !== INBOX && liveProject(s, cid);
-          if (!pr && cid !== INBOX) throw new HttpError(404, "calendar not found");
-          if (dn) { if (pr && xmlUnesc(dn[1]).trim()) { pr.name = xmlUnesc(dn[1]).trim().slice(0, 300); ok.push(propXml(NS.d, "displayname", "")); } else denied.push(propXml(NS.d, "displayname", "")); }
-          if (color) { if (pr && /^#[0-9a-f]{6}/i.test(color[1].trim())) { pr.color = color[1].trim().slice(0, 7); ok.push(propXml(NS.ic, "calendar-color", "")); } else denied.push(propXml(NS.ic, "calendar-color", "")); }
-          if (pr && ok.length) pr.updatedAt = now.getTime();
-          return ok.length ? {} : { __noWrite: true, value: {} };
-        });
-        let body = `<d:response><d:href>${xmlEsc(collHref(cid))}</d:href>`;
-        if (ok.length) body += `<d:propstat><d:prop>${ok.join("")}</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>`;
-        if (denied.length) body += `<d:propstat><d:prop>${denied.join("")}</d:prop><d:status>HTTP/1.1 403 Forbidden</d:status></d:propstat>`;
-        return xmlOut(207, multistatus(body + `</d:response>`));
-      }
-      const { snapshot: s } = await service.getPlain(ns);
-      const c = collection(s, cid);
-      if (!c) throw new HttpError(404, "calendar not found");
-      if (M === "GET" || M === "HEAD") {
-        const items = members(s, cid);
-        return send(res, 200, `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Trellis//Trellis CalDAV//EN\r\nX-WR-CALNAME:${I.escText(c.name)}\r\n` + items.map(t => taskToIcs(t, s).split("\r\n").filter(l => l && !/^(BEGIN|END):VCALENDAR$|^VERSION:|^PRODID:|^CALSCALE:/.test(l)).join("\r\n")).join("\r\n") + (items.length ? "\r\n" : "") + "END:VCALENDAR\r\n", { "Content-Type": "text/calendar; charset=utf-8" });
-      }
-      if (M === "DELETE") {
-        if (cid === INBOX) throw new HttpError(403, "the Trellis calendar can't be deleted");
-        await service.mutate(ns, (s2, now) => T.deleteProject(s2, cid, now));
-        return send(res, 204, "");
-      }
-      if (M === "PROPFIND") {
-        const xml = await readXml();
-        const wanted = requestedProps(xml); const allprop = !wanted;
-        let body = respond(collHref(cid), collProps(s, c), wanted || [], allprop);
-        if (String(req.headers.depth ?? "0") !== "0") for (const t of members(s, cid)) body += respond(itemHref(cid, t), itemProps(s, t, false), wanted || [], allprop);
-        return xmlOut(207, multistatus(body));
-      }
-      if (M === "REPORT") {
-        const xml = await readXml();
-        const type = reportType(xml);
-        const wanted = requestedProps(xml) || [{ ns: NS.d, name: "getetag" }];
-        const withData = wanted.some(w => w.name === "calendar-data");
-        if (type === "calendar-query") {
-          if (eventOnly(xml)) return xmlOut(207, multistatus(""));
-          const open = wantsOnlyOpen(xml);
-          const list = members(s, cid).filter(t => !open || !(t.status === "done" || t.status === "archived"));
-          return xmlOut(207, multistatus(list.map(t => respond(itemHref(cid, t), itemProps(s, t, withData), wanted, false)).join("")));
-        }
-        if (type === "calendar-multiget") {
-          const want = hrefs(xml); let body = "";
-          for (const h of want) {
-            const path = (() => { try { return new URL(h, "http://x").pathname; } catch { return h; } })();
-            const m = /\/([^/]+)\.ics$/.exec(path); let t = null;
-            if (m) { let nm = null; try { nm = decodeURIComponent(m[1]); } catch { /* malformed: answered 404, not a 500 */ } t = nm === null ? null : members(s, cid).find(x => nameOf(x) === nm) || null; }
-            body += t ? respond(h, itemProps(s, t, withData), wanted, false) : statusXml(h, 404, "Not Found");
-          }
-          return xmlOut(207, multistatus(body));
-        }
-        if (type === "sync-collection") {
-          const tok = syncToken(xml);
-          let since = 0;
-          if (tok) { const m = /\/sync\/(\d{1,16})$/.exec(tok); if (!m) return badSyncToken(); since = +m[1]; if (since > clock().getTime() + SKEW_MS) return badSyncToken(); }
-          const mem = members(s, cid); const memIds = new Set(mem.map(t => t.id));
-          let body = mem.filter(t => !since || (t.updatedAt || 0) > since || (t.createdAt || 0) > since).map(t => respond(itemHref(cid, t), itemProps(s, t, withData), wanted, false)).join("");
-          if (since) for (const t of Object.values(s.tasks || {})) {
-            if (memIds.has(t.id)) continue;
-            if (Math.max(t.updatedAt || 0, t.deletedAt || 0) > since && ((t.projectId || INBOX) === cid || t.deletedAt || t.status === "archived")) body += statusXml(itemHref(cid, t), 404, "Not Found");
-          }
-          return xmlOut(207, multistatus(body, `<d:sync-token>${xmlEsc(tokenFor(s))}</d:sync-token>`));
-        }
-        throw new HttpError(403, "unsupported report");
-      }
-      throw new HttpError(405, "method not allowed");
-    }
+  /* ----- collection ----- */
+  /** MKCALENDAR / MKCOL: a new project whose id is the collection's name. */
+  async function makeCollection(q) {
+    const xml = await readXml(q), { cid } = q;
+    const dn = sentName(xml), color = sentColor(xml);
+    const r = await service.mutate(q.ns, (s, now) => {
+      if (cid === INBOX || (s.projects && s.projects[cid])) return { __noWrite: true, value: { exists: true } };
+      const pr = T.createProject(s, { name: (dn && xmlUnesc(dn[1]).trim()) || cid }, now);
+      delete s.projects[pr.id]; pr.id = cid; if (color && /^#[0-9a-f]{6}/i.test(color[1])) pr.color = color[1].slice(0, 7); s.projects[cid] = pr;
+      return { exists: false };
+    });
+    if (r.exists) return xmlOut(q, 405, davError("resource-must-be-null"));
+    return send(q.res, 201, "", { DAV: DAV_LEVEL });
+  }
+  /** PROPPATCH: a project's name and colour. */
+  async function patchCollection(q) {
+    const xml = await readXml(q), { cid } = q;
+    const dn = sentName(xml), color = sentColor(xml);
+    const ok = [], denied = [];
+    await service.mutate(q.ns, (s, now) => {
+      const pr = cid !== INBOX && liveProject(s, cid);
+      if (!pr && cid !== INBOX) throw new HttpError(404, "calendar not found");
+      const name = dn ? xmlUnesc(dn[1]).trim() : "", hex = color ? color[1].trim() : "";
+      if (dn) { const can = pr && name; if (can) pr.name = name.slice(0, 300); (can ? ok : denied).push(propXml(NS.d, "displayname", "")); }
+      if (color) { const can = pr && /^#[0-9a-f]{6}/i.test(hex); if (can) pr.color = hex.slice(0, 7); (can ? ok : denied).push(propXml(NS.ic, "calendar-color", "")); }
+      if (pr && ok.length) pr.updatedAt = now.getTime();
+      return ok.length ? {} : { __noWrite: true, value: {} };
+    });
+    let body = `<d:response><d:href>${xmlEsc(collHref(cid))}</d:href>`;
+    if (ok.length) body += `<d:propstat><d:prop>${ok.join("")}</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>`;
+    if (denied.length) body += `<d:propstat><d:prop>${denied.join("")}</d:prop><d:status>HTTP/1.1 403 Forbidden</d:status></d:propstat>`;
+    return xmlOut(q, 207, multistatus(body + `</d:response>`));
+  }
 
-    // ----- item -----
-    if (segs.length !== 3 || !/\.ics$/i.test(segs[2])) throw new HttpError(404, "not found");
-    const name = segs[2].replace(/\.ics$/i, "");
-    if (!NAME_RE.test(name)) throw new HttpError(400, "unsupported resource name");
-    const ifMatch = req.headers["if-match"] ? String(req.headers["if-match"]).split(",").map(x => x.trim().replace(/^W\//, "")) : null;
-    const ifNoneMatch = req.headers["if-none-match"] ? String(req.headers["if-none-match"]).trim() : null;
+  /* The reports of a collection: (q, {xml, s, respondItem(href, task)}) → the answer. */
+  const REPORTS = {
+    "calendar-query"(q, { xml, s, respondItem }) {
+      if (eventOnly(xml)) return xmlOut(q, 207, multistatus(""));
+      const open = wantsOnlyOpen(xml);
+      const list = members(s, q.cid).filter(t => !open || !isDone(t));
+      return xmlOut(q, 207, multistatus(list.map(t => respondItem(itemHref(q.cid, t), t)).join("")));
+    },
+    "calendar-multiget"(q, { xml, s, respondItem }) {
+      let body = "";
+      for (const h of hrefs(xml)) {
+        const name = itemNameIn(h), t = name === null ? null : members(s, q.cid).find(x => nameOf(x) === name) || null;
+        body += t ? respondItem(h, t) : statusXml(h, 404, "Not Found");
+      }
+      return xmlOut(q, 207, multistatus(body));
+    },
+    "sync-collection"(q, { xml, s, respondItem }) {
+      const since = sinceOf(syncToken(xml));
+      if (since === null) return xmlOut(q, 403, davError("valid-sync-token"));
+      const mem = members(s, q.cid), memIds = new Set(mem.map(t => t.id));
+      let body = mem.filter(t => !since || (t.updatedAt || 0) > since || (t.createdAt || 0) > since).map(t => respondItem(itemHref(q.cid, t), t)).join("");
+      if (since) for (const t of Object.values(s.tasks || {})) if (!memIds.has(t.id) && leftSince(t, q.cid, since)) body += statusXml(itemHref(q.cid, t), 404, "Not Found");
+      return xmlOut(q, 207, multistatus(body, `<d:sync-token>${xmlEsc(tokenFor(s))}</d:sync-token>`));
+    },
+  };
+  /** The time a client's sync token stands for: 0 without one, null for a token this server did not issue. */
+  function sinceOf(token) {
+    if (!token) return 0;
+    const m = /\/sync\/(\d{1,16})$/.exec(token);
+    return !m || +m[1] > clock().getTime() + SKEW_MS ? null : +m[1];
+  }
+  /** Whether a task that is not a member of collection cid may have left it after since. */
+  const leftSince = (t, cid, since) => Math.max(t.updatedAt || 0, t.deletedAt || 0) > since && ((t.projectId || INBOX) === cid || !!t.deletedAt || t.status === "archived");
 
-    if (M === "GET" || M === "HEAD") {
-      const { snapshot: s } = await service.getPlain(ns);
-      const t = findByName(s, name);
-      if (!t || !members(s, cid).includes(t)) throw new HttpError(404, "not found");
-      const ics = taskToIcs(t, s); const etag = etagOf(ics);
-      if (ifNoneMatch && ifNoneMatch.split(",").map(x => x.trim().replace(/^W\//, "")).includes(etag)) return send(res, 304, null, { ETag: etag });
-      return send(res, 200, ics, { "Content-Type": "text/calendar; charset=utf-8", ETag: etag, "Last-Modified": new Date(t.updatedAt || 0).toUTCString() });
-    }
-    if (M === "DELETE") {
-      await service.mutate(ns, (s, now) => {
-        const t = findByName(s, name);
-        if (!t || !members(s, cid).includes(t)) throw new HttpError(404, "not found");
-        if (ifMatch && !ifMatch.includes("*") && !ifMatch.includes(etagOf(taskToIcs(t, s)))) throw new HttpError(412, "precondition failed");
+  /* A collection's other methods: (q, s: the library, c: the collection). */
+  const COLLECTION = {
+    GET(q, s, c) {
+      const items = members(s, q.cid);
+      const inner = t => taskToIcs(t, s).split("\r\n").filter(l => l && !/^(BEGIN|END):VCALENDAR$|^VERSION:|^PRODID:|^CALSCALE:/.test(l)).join("\r\n");
+      return send(q.res, 200, `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Trellis//Trellis CalDAV//EN\r\nX-WR-CALNAME:${I.escText(c.name)}\r\n` + items.map(inner).join("\r\n") + (items.length ? "\r\n" : "") + "END:VCALENDAR\r\n", { "Content-Type": "text/calendar; charset=utf-8" });
+    },
+    HEAD: (q, s, c) => COLLECTION.GET(q, s, c),
+    async DELETE(q) {
+      if (q.cid === INBOX) throw new HttpError(403, "the Trellis calendar can't be deleted");
+      await service.mutate(q.ns, (s, now) => T.deleteProject(s, q.cid, now));
+      return send(q.res, 204, "");
+    },
+    async PROPFIND(q, s, c) {
+      const { respondAs } = propfindReader(await readXml(q));
+      let body = respondAs(collHref(q.cid), collProps(s, c));
+      if (String(q.req.headers.depth ?? "0") !== "0") for (const t of members(s, q.cid)) body += respondAs(itemHref(q.cid, t), itemProps(s, t, false));
+      return xmlOut(q, 207, multistatus(body));
+    },
+    async REPORT(q, s) {
+      const xml = await readXml(q);
+      const report = methodIn(REPORTS, reportType(xml));
+      const wanted = requestedProps(xml) || [{ ns: NS.d, name: "getetag" }];
+      const withData = wanted.some(w => w.name === "calendar-data");
+      if (!report) throw new HttpError(403, "unsupported report");
+      return report(q, { xml, s, respondItem: (href, t) => respond(href, itemProps(s, t, withData), wanted, false) });
+    },
+  };
+  const CHANGE_COLLECTION = { MKCALENDAR: makeCollection, MKCOL: makeCollection, PROPPATCH: patchCollection }; // these don't need it to exist
+  async function handleCollection(q) {
+    const change = methodIn(CHANGE_COLLECTION, q.method);
+    if (change) return change(q);
+    const s = await plainOf(q), c = collection(s, q.cid);
+    if (!c) throw new HttpError(404, "calendar not found");
+    const method = methodIn(COLLECTION, q.method);
+    if (!method) throw notAllowed();
+    return method(q, s, c);
+  }
+
+  /* ----- item ----- */
+  /** The task an item's address names in its collection; 404 when there is none. */
+  function itemOf(s, q) {
+    const t = findByName(s, q.name);
+    if (!t || !members(s, q.cid).includes(t)) throw notFound();
+    return t;
+  }
+  const ifMatchOf = q => (q.req.headers["if-match"] ? etagList(q.req.headers["if-match"]) : null);
+  const ifNoneMatchOf = q => (q.req.headers["if-none-match"] ? String(q.req.headers["if-none-match"]).trim() : null);
+  const etagMatches = (list, t, s) => list.includes("*") || list.includes(etagOf(taskToIcs(t, s)));
+
+  /** The preconditions of a PUT on task t (null: there is none). */
+  function checkPutConditions(q, s, t) {
+    const ifMatch = ifMatchOf(q);
+    if (t && ifNoneMatchOf(q) === "*") throw new HttpError(412, "resource exists");
+    if (ifMatch && !(t && etagMatches(ifMatch, t, s))) throw new HttpError(412, "precondition failed");
+  }
+  function createItem(s, q, f, props, now) {
+    const task = T.createTask(s, props, now, { by: "caldav", createdAt: null });
+    task.ext = Object.assign({}, task.ext, { caldav: { name: q.name, uid: f._uid || `${task.id}@trellis`, extra: f._extra } });
+    if (f._completed) { T.completeTask(s, task.id, now); if (f._completedAt && f._completedAt <= now.getTime()) task.completedAt = f._completedAt; }
+    return task;
+  }
+  function updateItem(s, q, t, f, props, now) {
+    const patch = Object.assign({}, props), wasDone = isDone(t), own = {};
+    if (f._completed && !wasDone) patch.status = "done";
+    else if (!f._completed && wasDone) patch.status = "next";
+    // the name and UID are stored only when they are not the ones the task has anyway
+    if (q.name !== t.id) own.name = q.name;
+    if (f._uid && f._uid !== `${t.id}@trellis`) own.uid = f._uid;
+    const task = T.patchTask(s, t.id, patch, now).task || t;
+    const prev = (task.ext && task.ext.caldav) || {};
+    task.ext = Object.assign({}, task.ext, { caldav: Object.assign({}, prev, { extra: f._extra }, own) });
+    task.updatedAt = now.getTime();
+    return task;
+  }
+  /** Link a task to the parent its RELATED-TO names, both ways. */
+  function linkParent(s, task, parentUid) {
+    if (!parentUid) return;
+    const parent = Object.values(s.tasks).find(x => !x.deletedAt && x.id !== task.id && uidOf(x) === parentUid);
+    if (!parent || (task.relations || []).some(r => r.kind === "parenttask" && r.taskId === parent.id)) return;
+    const [a, b] = T.Engine.relate(task, parent, "parenttask"); Object.assign(task, a); Object.assign(parent, b);
+  }
+  /** Store the VTODO of a PUT on snapshot s → {created, href}. */
+  function storeItem(s, q, text, now) {
+    const f = icsToFields(text, now.getTime());
+    const projectId = q.cid === INBOX ? null : q.cid;
+    if (projectId && !liveProject(s, projectId)) throw new HttpError(409, "calendar not found");
+    let t = findByName(s, q.name);
+    if (!t && f._uid) t = Object.values(s.tasks || {}).find(x => !x.deletedAt && uidOf(x) === f._uid) || null;
+    checkPutConditions(q, s, t);
+    const props = fieldsToProps(f, projectId);
+    const task = t ? updateItem(s, q, t, f, props, now) : createItem(s, q, f, props, now);
+    linkParent(s, task, f._parentUid);
+    task.activity = (task.activity || []).concat([{ at: now.getTime(), field: t ? "edited" : "created", from: null, to: null, by: "caldav" }]).slice(-200);
+    return { created: !t, href: itemHref(q.cid, task) };
+  }
+
+  const ITEM = {
+    async GET(q) {
+      const s = await plainOf(q), t = itemOf(s, q);
+      const ics = taskToIcs(t, s), etag = etagOf(ics), known = ifNoneMatchOf(q);
+      if (known && etagList(known).includes(etag)) return send(q.res, 304, null, { ETag: etag });
+      return send(q.res, 200, ics, { "Content-Type": "text/calendar; charset=utf-8", ETag: etag, "Last-Modified": new Date(t.updatedAt || 0).toUTCString() });
+    },
+    HEAD: q => ITEM.GET(q),
+    async DELETE(q) {
+      await service.mutate(q.ns, (s, now) => {
+        const t = itemOf(s, q), ifMatch = ifMatchOf(q);
+        if (ifMatch && !etagMatches(ifMatch, t, s)) throw new HttpError(412, "precondition failed");
         T.deleteTask(s, t.id, now);
         return {};
       });
-      return send(res, 204, "");
-    }
-    if (M === "PUT") {
-      const ctype = String(req.headers["content-type"] || "text/calendar").toLowerCase();
+      return send(q.res, 204, "");
+    },
+    async PUT(q) {
+      const ctype = String(q.req.headers["content-type"] || "text/calendar").toLowerCase();
       if (!/text\/calendar|application\/octet-stream|text\/plain/.test(ctype)) throw new HttpError(415, "send text/calendar");
-      const text = (await readBody(req, config.maxJsonBody)).toString("utf8");
-      const r = await service.mutate(ns, (s, now) => {
-        const nowMs = now.getTime();
-        const f = icsToFields(text, nowMs);
-        const projectId = cid === INBOX ? null : cid;
-        if (projectId && !liveProject(s, projectId)) throw new HttpError(409, "calendar not found");
-        let t = findByName(s, name);
-        if (!t && f._uid) t = Object.values(s.tasks || {}).find(x => !x.deletedAt && uidOf(x) === f._uid) || null;
-        if (t && ifNoneMatch === "*") throw new HttpError(412, "resource exists");
-        if (ifMatch && !ifMatch.includes("*")) { if (!t || !ifMatch.includes(etagOf(taskToIcs(t, s)))) throw new HttpError(412, "precondition failed"); }
-        else if (ifMatch && !t) throw new HttpError(412, "precondition failed");
-        const props = { title: f.title, notes: f.notes, location: f.location, start: f.start, due: f.due, cancelled: f.cancelled, percent: f.percent, priority: f.priority, tags: f.tags, contexts: f.contexts, recurrence: f.recurrence, reminders: f.reminders, projectId };
-        const extCal = { name: name === (t && t.id) ? undefined : name, uid: f._uid && f._uid !== `${(t && t.id) || ""}@trellis` ? f._uid : undefined, extra: f._extra };
-        let created = false, task;
-        if (!t) {
-          task = T.createTask(s, props, now, { by: "caldav", createdAt: null });
-          created = true;
-          task.ext = Object.assign({}, task.ext, { caldav: { name, uid: f._uid || `${task.id}@trellis`, extra: f._extra } });
-          if (f._completed) { T.completeTask(s, task.id, now); if (f._completedAt && f._completedAt <= nowMs) task.completedAt = f._completedAt; }
-        } else {
-          const wasDone = t.status === "done" || t.status === "archived";
-          const patch = Object.assign({}, props);
-          if (f._completed && !wasDone) patch.status = "done";
-          else if (!f._completed && wasDone) patch.status = "next";
-          const out = T.patchTask(s, t.id, patch, now);
-          task = out.task || t;
-          const prev = (task.ext && task.ext.caldav) || {};
-          task.ext = Object.assign({}, task.ext, { caldav: Object.assign({}, prev, { extra: extCal.extra }, extCal.name ? { name: extCal.name } : {}, extCal.uid ? { uid: extCal.uid } : {}) });
-          task.updatedAt = nowMs;
-        }
-        // Parent link (RELATED-TO;RELTYPE=PARENT)
-        if (f._parentUid) {
-          const parent = Object.values(s.tasks).find(x => !x.deletedAt && x.id !== task.id && uidOf(x) === f._parentUid);
-          if (parent && !(task.relations || []).some(r => r.kind === "parenttask" && r.taskId === parent.id)) {
-            const [a, b] = T.Engine.relate(task, parent, "parenttask"); Object.assign(task, a); Object.assign(parent, b);
-          }
-        }
-        task.activity = (task.activity || []).concat([{ at: nowMs, field: created ? "created" : "edited", from: null, to: null, by: "caldav" }]).slice(-200);
-        return { created, href: itemHref(cid, task) };
-      });
-      return send(res, r.created ? 201 : 204, "", { Location: r.href });
+      const text = (await readBody(q.req, config.maxJsonBody)).toString("utf8");
+      const r = await service.mutate(q.ns, (s, now) => storeItem(s, q, text, now));
+      return send(q.res, r.created ? 201 : 204, "", { Location: r.href });
+    },
+    async PROPFIND(q) {
+      const xml = await readXml(q);
+      const s = await plainOf(q), t = itemOf(s, q);
+      const { wanted, respondAs } = propfindReader(xml);
+      return xmlOut(q, 207, multistatus(respondAs(itemHref(q.cid, t), itemProps(s, t, !!(wanted && wanted.some(w => w.name === "calendar-data"))))));
+    },
+  };
+  async function handleItem(q) {
+    const method = methodIn(ITEM, q.method);
+    if (!method) throw notAllowed();
+    return method(q);
+  }
+
+  /** Answer one request below /dav. The address is checked before the method, for every kind of address. */
+  async function handle(req, res, ns, url) {
+    const M = req.method;
+    if (M === "OPTIONS") return send(res, 200, "", { DAV: DAV_LEVEL, Allow: METHODS });
+    const segs = segmentsOf(url.pathname), q = { req, res, ns, method: M, segs };
+    if (segs.length === 0 || (segs.length === 1 && (segs[0] === "principal" || segs[0] === "calendars"))) {
+      const method = methodIn(ENTRY, M);
+      if (!method) throw notAllowed();
+      return method(q);
     }
-    if (M === "PROPFIND") {
-      const xml = await readXml();
-      const { snapshot: s } = await service.getPlain(ns);
-      const t = findByName(s, name);
-      if (!t || !members(s, cid).includes(t)) throw new HttpError(404, "not found");
-      const wanted = requestedProps(xml);
-      return xmlOut(207, multistatus(respond(itemHref(cid, t), itemProps(s, t, !!(wanted && wanted.some(w => w.name === "calendar-data"))), wanted || [], !wanted)));
-    }
-    throw new HttpError(405, "method not allowed");
+    q.cid = segs[1];
+    if (segs[0] !== "calendars" || !q.cid || !NAME_RE.test(q.cid)) throw notFound();
+    if (segs.length === 2) return handleCollection(q);
+    if (segs.length !== 3 || !/\.ics$/i.test(segs[2])) throw notFound();
+    q.name = segs[2].replace(/\.ics$/i, "");
+    if (!NAME_RE.test(q.name)) throw new HttpError(400, "unsupported resource name");
+    return handleItem(q);
   }
 
   return { handle, taskToIcs, icsToFields };
 }
 
-module.exports = { createCalDav, taskToIcs, icsToFields, BASE };
+module.exports = { createCalDav, taskToIcs, icsToFields, fieldsToProps, BASE };
