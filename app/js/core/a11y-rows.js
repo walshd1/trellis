@@ -66,12 +66,21 @@ const A11yRows = (() => {
     setStop(listOf(row), row, list[i]); list[i].focus();
   }
   const ARROWS = { ArrowDown: [moveRow, 1], ArrowUp: [moveRow, -1], ArrowRight: [moveAlong, 1], ArrowLeft: [moveAlong, -1] };
+  /** What an arrow key does from el, the row itself or one of its controls → [move, d], or null: the key is not ours. Up and
+   *  Down on the row itself are the list's own keys, and Left of it goes to the sidebar (js/views/view-options.js). */
+  function arrowFrom(el, row, key) {
+    const a = ARROWS[key]; if (!a || everyStop()) return null;
+    const [move, step] = a, d = move === moveAlong && rtl() ? -step : step;
+    if (el === row) return move === moveAlong && d > 0 ? [move, d] : null;
+    return el.matches(CONTROL) && !el.matches("select") ? [move, d] : null;
+  }
+  const plain = e => !(e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented);
   Hooks.on("key:down", e => {
-    const row = rowOf(e.target); if (!row || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented) return;
+    const row = rowOf(e.target); if (!row || !plain(e)) return;
     if (e.key === "Tab" && e.target === row && byArrow) { e.stopImmediatePropagation(); return; } // not js/tasks/outline.js's indent
-    const a = ARROWS[e.key], onRow = e.target === row, d = a && a[0] === moveAlong && rtl() ? -a[1] : a && a[1]; if (!a || everyStop() || (onRow && (a[0] === moveRow || d < 0)) || (!onRow && !e.target.matches(CONTROL)) || e.target.matches("select")) return;
+    const to = arrowFrom(e.target, row, e.key); if (!to) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    a[0](row, e.target, d);
+    to[0](row, e.target, to[1]);
   });
 
   /* ---------- the focus stays in the list when a task leaves it ---------- */
