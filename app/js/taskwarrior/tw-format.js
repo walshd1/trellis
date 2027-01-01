@@ -231,60 +231,92 @@
   }
 
   /* ---------- export ---------- */
+  /** What a task kept of the Taskwarrior file it came from: {task, template, head, history}, or null. */
+  const rawOf = t => (t.ext && t.ext.system === "taskwarrior" && t.ext.raw) || null;
+  const uuidOf = t => { const r = rawOf(t); return r ? (r.task && r.task.uuid) || (r.template && r.template.uuid) : uuidFor(t.id); };
+  /** Write a field, or take it out when has is false. */
+  const put = (rec, key, has, value) => { if (has) rec[key] = value; else delete rec[key]; };
+  /** A due, planned or start value. A raw date value is kept when it still means the same minute as the Trellis value (seconds survive the round trip). */
+  function putDate(rec, key, v) {
+    if (!v) { delete rec[key]; return; }
+    const ms = fromLocal(v), old = parseDate(rec[key]); if (old == null || local(old) !== v) rec[key] = compact(ms);
+  }
+  const sameSecond = (a, b) => Math.floor(a / 1000) === Math.floor(b / 1000);
+  /** A moment in ms; the raw value is kept when it is the same second. */
+  function putStamp(rec, key, ms) {
+    if (ms == null) { delete rec[key]; return; }
+    const old = parseDate(rec[key]); if (old == null || !sameSecond(old, ms)) rec[key] = compact(ms);
+  }
+  const isDone = t => ["done", "archived"].includes(t.status);
+  /** The dates of a task; a someday task waits until 9999 (Taskwarrior's "someday"). */
+  function putDates(rec, t, r) {
+    putDate(rec, "due", t.due); putDate(rec, "scheduled", t.planned); putDate(rec, "until", t.expires);
+    if (t.status !== "someday" || t.start) putDate(rec, "wait", t.start);
+    else if (!rec.wait || new Date(parseDate(rec.wait)).getUTCFullYear() < 9999) rec.wait = "99991230T000000Z";
+    putStamp(rec, "entry", t.createdAt);
+    // modified: the file's value while the task is unchanged since its import (ext.importedAt), else the last edit
+    const imp = t.ext && t.ext.importedAt, unchanged = r && rec.modified && imp && (t.updatedAt || 0) <= imp + 5000;
+    if (!unchanged) putStamp(rec, "modified", t.updatedAt);
+  }
+  /** status and end, as Taskwarrior has them; a record that says waiting stays so while it has a wait date. */
+  function putStatus(rec, t) {
+    if (t.deletedAt) { rec.status = "deleted"; putStamp(rec, "end", t.deletedAt); }
+    else if (isDone(t)) { rec.status = "completed"; putStamp(rec, "end", t.completedAt); }
+    else { rec.status = rec.status === "waiting" && rec.wait ? "waiting" : "pending"; delete rec.end; }
+  }
+  /** Comments as annotations; one that is unchanged stays as the file had it. */
+  function putAnnotations(rec, t) {
+    const ann = (t.comments || []).filter(c => c && c.text).map(c => ({ entry: compact(c.at || t.createdAt || Date.now()), description: c.text })), old = rec.annotations || [];
+    const same = (o, a) => o && o.description === a.description && sameSecond(parseDate(o.entry) || 0, parseDate(a.entry));
+    put(rec, "annotations", ann.length, ann.map((a, i) => (same(old[i], a) ? old[i] : a)));
+  }
+  /** One property of the task's project, written under its own name (when the name is a valid UDA key). @param {any} f the property @param {any} v its value on the task @param {any} task the file's record, if the task came from one */
+  function putField(rec, f, v, task) {
+    if (!/^[a-z][a-z0-9_]*$/i.test(f.name || "") || KNOWN.has(f.name)) return;
+    if (v == null || v === "") { if (task && f.name in task) delete rec[f.name]; return; }
+    if (f.type === "select") { const o = (f.options || []).find(x => x.id === v); if (o) rec[f.name] = o.name; }
+    else if (f.type === "date") rec[f.name] = compact(fromLocal(v));
+    else if (f.type === "number") rec[f.name] = task && typeof task[f.name] === "string" ? String(v) : v;
+    else rec[f.name] = String(v);
+  }
+  /** The repeat and its end date on the series template; the file's spelling of the repeat stays while the rule is the same. */
+  function putRecurrence(tp, rule, r) {
+    const was = r && r.template ? recurRule(r.template.recur) : null;
+    tp.recur = was && was.freq === rule.freq && was.interval === (rule.interval || 1) ? r.template.recur : ruleText(rule) || "weekly";
+    return rule.ends && rule.ends.type === "on" && rule.ends.date;
+  }
+  /** The template record (status "recurring") of a repeating task, or null when it does not repeat. */
+  function templateOf(t, r, rec) {
+    // a series whose repeat Trellis cannot read stays the series it was in the file (fuzzing: its template came out as a
+    // plain pending task and every past instance as a task of its own)
+    const kept = !t.recurrence && !isDone(t) && r && r.template && r.template.recur && !recurRule(r.template.recur);
+    if (!(t.recurrence || kept) || t.deletedAt) return null;
+    const tp = Object.assign({}, (r && r.template) || { uuid: uuidFor(t.id + "/template"), entry: rec.entry, mask: "-" });
+    tp.description = rec.description; tp.status = "recurring"; const end = kept ? null : putRecurrence(tp, t.recurrence, r);
+    ["project", "tags", "priority"].forEach(k => put(tp, k, rec[k] != null, rec[k]));
+    if ((!tp.due || !r) && rec.due) tp.due = rec.due;
+    if (end) { const old = parseDate(tp.until); if (old == null || ymd(new Date(old)) !== end) tp.until = compact(fromLocal(end)); } else if (!kept) delete tp.until;
+    return tp;
+  }
+  /** Tasks and projects as `task export` records; a task that came from a file keeps what Trellis does not know about it. */
   function toExport(tasks, projects, opts = {}) {
     const P = {}; (Array.isArray(projects) ? projects : Object.values(projects || {})).forEach(p => { P[p.id] = p; });
     const byId = {}; tasks.forEach(t => { byId[t.id] = t; });
     const path = id => { const names = []; let p = P[id]; const seen = new Set(); while (p && !seen.has(p.id)) { seen.add(p.id); names.unshift(String(p.name || "").replace(/\./g, "_")); p = p.parentId ? P[p.parentId] : null; } return names.join("."); };
-    const raw = t => (t.ext && t.ext.system === "taskwarrior" && t.ext.raw) || null;
-    const uuidOf = t => { const r = raw(t); return r ? (r.task && r.task.uuid) || (r.template && r.template.uuid) : uuidFor(t.id); };
-    // a raw date value is kept when it still means the same minute as the Trellis value (seconds survive the round trip)
-    const dateOut = (rec, key, v) => { if (!v) { delete rec[key]; return; } const ms = fromLocal(v); const old = parseDate(rec[key]); if (old != null && local(old) === v) return; rec[key] = compact(ms); };
+    const recordOf = (t, r) => {
+      const rec = Object.assign({}, (r && r.task) || {}), p = P[t.projectId], tags = t.tags || [], letter = TP.letter(t.priority || 0);
+      rec.uuid = uuidOf(t); rec.description = t.title || "";
+      put(rec, "project", t.projectId && p, p && path(t.projectId)); put(rec, "tags", tags.length, tags.slice()); put(rec, "priority", letter, letter);
+      putDates(rec, t, r); putStatus(rec, t); putAnnotations(rec, t);
+      const dep = (t.relations || []).filter(x => x.kind === "blocked" && byId[x.taskId]).map(x => uuidOf(byId[x.taskId])); put(rec, "depends", dep.length, dep);
+      ((p && p.fields) || []).forEach(f => putField(rec, f, (t.cf || {})[f.id], r && r.task));
+      return rec;
+    };
     const out = [];
     tasks.forEach(t => {
-      const r = raw(t);
-      const rec = Object.assign({}, (r && r.task) || {});
-      rec.uuid = uuidOf(t); rec.description = t.title || "";
-      if (t.projectId && P[t.projectId]) rec.project = path(t.projectId); else delete rec.project;
-      if ((t.tags || []).length) rec.tags = t.tags.slice(); else delete rec.tags;
-      const pl = TP.letter(t.priority || 0); if (pl) rec.priority = pl; else delete rec.priority;
-      dateOut(rec, "due", t.due); dateOut(rec, "scheduled", t.planned); dateOut(rec, "until", t.expires);
-      if (t.status === "someday" && !t.start) { if (!rec.wait || new Date(parseDate(rec.wait)).getUTCFullYear() < 9999) rec.wait = "99991230T000000Z"; } else dateOut(rec, "wait", t.start);
-      const keep = (k, ms) => { if (ms == null) { delete rec[k]; return; } const old = parseDate(rec[k]); if (old == null || Math.floor(old / 1000) !== Math.floor(ms / 1000)) rec[k] = compact(ms); };
-      // modified: the file's value while the task is unchanged since its import (ext.importedAt), else the last edit
-      keep("entry", t.createdAt); const imp = t.ext && t.ext.importedAt; if (!(r && rec.modified && imp && (t.updatedAt || 0) <= imp + 5000)) keep("modified", t.updatedAt);
-      const done = t.status === "done" || t.status === "archived";
-      if (t.deletedAt) { rec.status = "deleted"; keep("end", t.deletedAt); } else if (done) { rec.status = "completed"; keep("end", t.completedAt); } else { rec.status = rec.status === "waiting" && rec.wait ? "waiting" : "pending"; delete rec.end; }
-      const ann = (t.comments || []).filter(c => c && c.text).map(c => ({ entry: compact(c.at || t.createdAt || Date.now()), description: c.text }));
-      if (ann.length) { const old = rec.annotations || []; rec.annotations = ann.map((a, i) => (old[i] && old[i].description === a.description && Math.floor((parseDate(old[i].entry) || 0) / 1000) === Math.floor(parseDate(a.entry) / 1000) ? old[i] : a)); } else delete rec.annotations;
-      const dep = (t.relations || []).filter(x => x.kind === "blocked" && byId[x.taskId]).map(x => uuidOf(byId[x.taskId]));
-      if (dep.length) rec.depends = dep; else delete rec.depends;
-      // properties of the task's project, written under their own names (when the name is a valid UDA key)
-      const p = P[t.projectId];
-      ((p && p.fields) || []).forEach(f => {
-        if (!/^[a-z][a-z0-9_]*$/i.test(f.name || "") || KNOWN.has(f.name)) return; const v = (t.cf || {})[f.id];
-        if (v == null || v === "") { if (r && r.task && f.name in r.task) delete rec[f.name]; return; }
-        if (f.type === "select") { const o = (f.options || []).find(x => x.id === v); if (o) rec[f.name] = o.name; }
-        else if (f.type === "date") rec[f.name] = compact(fromLocal(v));
-        else if (f.type === "number") rec[f.name] = r && r.task && typeof r.task[f.name] === "string" ? String(v) : v;
-        else rec[f.name] = String(v);
-      });
-      // a series whose repeat Trellis cannot read stays the series it was in the file (fuzzing: its template came out as a
-      // plain pending task and every past instance as a task of its own)
-      const kept = !t.recurrence && !done && r && r.template && r.template.recur && !recurRule(r.template.recur);
-      if ((t.recurrence || kept) && !t.deletedAt) {
-        const tp = Object.assign({}, (r && r.template) || { uuid: uuidFor(t.id + "/template"), entry: rec.entry, mask: "-" });
-        const was = r && r.template ? recurRule(r.template.recur) : null; // keep the file's spelling while the rule is the same
-        tp.description = rec.description; tp.status = "recurring"; if (!kept) tp.recur = was && was.freq === t.recurrence.freq && was.interval === (t.recurrence.interval || 1) ? r.template.recur : ruleText(t.recurrence) || "weekly";
-        ["project", "tags", "priority"].forEach(k => { if (rec[k] != null) tp[k] = rec[k]; else delete tp[k]; });
-        if (!tp.due || !r) { if (rec.due) tp.due = rec.due; }
-        const end = !kept && t.recurrence.ends && t.recurrence.ends.type === "on" && t.recurrence.ends.date;
-        if (end) { const old = parseDate(tp.until); if (old == null || ymd(new Date(old)) !== end) tp.until = compact(fromLocal(end)); } else if (!kept) delete tp.until;
-        out.push(tp);
-        if (!r || r.head !== false) { rec.parent = tp.uuid; rec.recur = tp.recur; if (rec.imask == null) rec.imask = 1; out.push(rec); }
-        ((r && r.history) || []).forEach(h => out.push(Object.assign({}, h)));
-        return;
-      }
-      out.push(rec);
+      const r = rawOf(t), rec = recordOf(t, r), tp = templateOf(t, r, rec);
+      if (tp) { out.push(tp); rec.parent = tp.uuid; rec.recur = tp.recur; if (rec.imask == null) rec.imask = 1; }
+      if (!tp || !r || r.head !== false) out.push(rec);
       ((r && r.history) || []).forEach(h => out.push(Object.assign({}, h)));
     });
     return out;
