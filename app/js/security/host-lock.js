@@ -12,7 +12,7 @@
 const HostLock = (() => {
   const { html } = HtmlTag; const IT = LXP("hl.");
   /** Hosts the app itself loads its pinned libraries and fonts from (the page's own policy names them too). */
-  const OWN = ["https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net", "https://fonts.gstatic.com", "https://fonts.googleapis.com"];
+  const OWN = ["https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net"];
   const ADDRESS_KEY = /(url|uri|base|host|server|endpoint|origin|feed|site|instance|address)s?$/i, LIST_MAX = 200;
   const refused = new Map(); let locked = null; // origins refused since the page opened → times; the origins of the policy in force
 

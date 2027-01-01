@@ -115,8 +115,8 @@ function webAppCsp(nonce) {
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' ${CDN_SCRIPT.join(" ")}`,
-    `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com ${CDN_STYLE.join(" ")}`,
-    `font-src 'self' data: https://fonts.gstatic.com ${CDN_FONT.join(" ")}`,
+    `style-src 'self' 'unsafe-inline' ${CDN_STYLE.join(" ")}`,
+    `font-src 'self' data: ${CDN_FONT.join(" ")}`,
     "img-src * data: blob:",
     "media-src * data: blob:",
     "connect-src * data: blob:",

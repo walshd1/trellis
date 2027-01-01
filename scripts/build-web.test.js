@@ -16,7 +16,7 @@ const at = (s, sub) => { const i = s.indexOf(sub); assert.ok(i >= 0, `missing ${
 /* ---------- HTML assembly ---------- */
 const FRAG = `<title>Trellis Tasks</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter">
+<link rel="stylesheet" href="fonts/fonts.css">
 <style>:root{--bg:#fff}</style>
 <div class="app" id="app"></div>
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
@@ -44,7 +44,7 @@ t("desktop document", () => {
   assert.ok(at(html, 'src="js/core/core.js"') < at(html, 'src="js/platform/platform.js"') && at(html, 'src="js/platform/platform.js"') < at(html, 'src="js/core/main.js"'), "platform.js right after core.js");
   assert.deepEqual(scripts.filter(s => s.startsWith("vendor/")), ["vendor/Sortable.min.js", "vendor/marked.min.js", "vendor/purify.min.js"]);
   assert.ok(!/<script[^>]+src="https?:/.test(html), "all CDN scripts vendored");
-  assert.ok(/<link\b[^>]*href="https:\/\/fonts\.googleapis\.com\//.test(html), "font stylesheet kept (falls back to system fonts offline)");
+  assert.ok(html.includes('<link rel="stylesheet" href="fonts/fonts.css">'), "the app's own font stylesheet is kept");
   assert.ok(!html.includes("serviceWorker"), "no service worker outside the PWA");
 });
 

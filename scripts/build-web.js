@@ -395,6 +395,7 @@ const PRECACHE_BUDGET = 7 * 1024 * 1024;
 /** Files the PWA precaches: the start-up path and offline core. */
 function isShell(f, scripts) {
   if (/\.(test|smoke)\.js$|\.md$|(^|\/)(tests?|docs?|samples?)\//i.test(f)) return false;
+  if (/^fonts\//.test(f)) return false; // cached when first used: a page needs a few of the files, and has the system fonts without them
   return f === "index.html" || f === "offline.html" || f === "manifest.webmanifest" || scripts.has(f) || /^assets\/icons\//.test(f) || /^css\/[^/]+\.css$/.test(f);
 }
 /** Split a PWA build's files into the precached shell and the files cached on first use (each with its content hash).
@@ -435,7 +436,6 @@ const RUNTIME = "trellis-rt-r${SW_REV}";
 const SHELL = ${JSON.stringify(files, null, 0)};
 const LAZY = ${JSON.stringify(lazy, null, 0)};
 const LOCALES = ${JSON.stringify(locales, null, 0)};
-const FONT_CACHE = "trellis-fonts-v1";
 const HASH = "x-trellis-hash";
 const BASE = new URL("./", self.location.href).pathname; // the folder the app is served from
 const SHELL_PATHS = new Set(SHELL.map(f => new URL(f, self.location.href).pathname));
@@ -514,7 +514,7 @@ async function adopt(old, rt) {
     if ((await sha16(res.clone())) === LAZY[rel]) await rt.put(key, await tagged(res, LAZY[rel]));
   }
 }
-const KEEP = [CACHE, RUNTIME, FONT_CACHE];
+const KEEP = [CACHE, RUNTIME];
 /** Delete this app's caches of other builds again (activate deleted them once): the worker being replaced can still finish a
     cache write it started before it was replaced (the pre-fix worker cached every GET, the snapshot /v1/data too), and that
     write creates its old cache anew after the cleanup. Nothing reads those caches; this keeps a poisoned answer from staying
@@ -573,12 +573,6 @@ self.addEventListener("fetch", e => {
       return res;
     })));
     return;
-  }
-  if (url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com") {
-    e.respondWith(caches.open(FONT_CACHE).then(c => c.match(req).then(hit => {
-      const net = fetch(req).then(res => { if (res.ok || res.type === "opaque") c.put(req, res.clone()); return res; }).catch(() => hit);
-      return hit || net;
-    })));
   }
   // Anything else (sync servers on other addresses, calendars, AI providers) goes straight to the network.
 });
@@ -698,6 +692,7 @@ async function build(targetArg = "web", opts = {}) {
   copyDir(path.join(APP, "lib"), path.join(out, "lib"), s => !/\.test\.js$|\.smoke\.js$/.test(s)); // pure modules shared with the server (lib/sync-merge.js)
   if (!fragment) copyDir(path.join(APP, "vendor"), path.join(out, "vendor")); // the artifact keeps its CDN tags (and lazy CDN fallbacks)
   copyDir(path.join(APP, "assets"), path.join(out, "assets"));
+  copyDir(path.join(APP, "fonts"), path.join(out, "fonts"));
   copyDir(path.join(APP, "locales"), path.join(out, "locales"), s => !/\.js$/.test(s)); // the builds fetch the JSON; locales/<code>.js is the file:// page's fallback
   if (target === "web" || fragment) for (const f of PLATFORM_FILES) fs.rmSync(appFile(f, out));
   // Interface languages: js/i18n/languages.js loads locales/<code>.json on demand (the plain page also falls back to the generated

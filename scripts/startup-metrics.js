@@ -54,7 +54,7 @@ function weight(html = readHTML()) {
 function precacheCount(html = readHTML()) {
   const B = require("./build-web.js");
   const doc = B.buildHTML(html, "pwa", { storage: true, sync: true, syncHttp: false }).html;
-  const refs = new Set([...doc.matchAll(/<(?:script\b[^>]*\bsrc|link\b[^>]*\bhref)="([^"#?]+)"/gi)].map(m => m[1]).filter(s => !/^(https?:|data:|\/\/)/i.test(s)));
+  const refs = new Set([...doc.matchAll(/<(?:script\b[^>]*\bsrc|link\b[^>]*\bhref)="([^"#?]+)"/gi)].map(m => m[1]).filter(s => !/^(https?:|data:|\/\/|fonts\/)/i.test(s))); // fonts/: cached when first used (build-web.js isShell)
   // the bundled build: each start-up chunk that is not a standalone file becomes one bundle in place of its files
   chunksOf(doc).forEach((c, i) => { if (!c.standalone) { c.forEach(f => refs.delete(f)); refs.add("b/startup-" + i); } });
   const list = d => (fs.existsSync(path.join(APP, d)) ? fs.readdirSync(path.join(APP, d), { withFileTypes: true }).filter(e => e.isFile()).map(e => d + "/" + e.name) : []);
