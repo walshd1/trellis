@@ -30,7 +30,8 @@ test("LNT-02 app/js and server/src have no unreachable code, duplicate keys or c
   // app/js/projects/database.js and a key listed twice in one object of app/js/projects/project-pages.js. Only these four
   // rules: they find mistakes, not style, and need no knowledge of the app's globals.
   const rules = { "no-unreachable": "error", "no-dupe-keys": "error", "no-duplicate-case": "error", "no-self-assign": "error" };
-  const eslint = new ESLint({ cwd: ROOT, overrideConfigFile: true, overrideConfig: [{ files: ["**/*.js"], languageOptions: { ecmaVersion: 2024, sourceType: "commonjs" }, linterOptions: { reportUnusedDisableDirectives: "off" }, rules }] });
+  const regexp = (await import("eslint-plugin-regexp")).default; // not run here (npm run lint:regex does): a file's "eslint-disable-line regexp/…" names its rules
+  const eslint = new ESLint({ cwd: ROOT, overrideConfigFile: true, overrideConfig: [{ files: ["**/*.js"], languageOptions: { ecmaVersion: 2024, sourceType: "commonjs" }, linterOptions: { reportUnusedDisableDirectives: "off" }, plugins: { regexp }, rules }] });
   const probe = await eslint.lintText("function f() { return 1; return 2; }\nconst o = { a: 1, a: 2 };\n", { filePath: path.join(ROOT, "app", "js", "probe.js") });
   assert.deepEqual(probe[0].messages.map(m => m.ruleId).sort(), ["no-dupe-keys", "no-unreachable"], "the rules are on");
   const results = await eslint.lintFiles(["app/js", "server/src"]);

@@ -70,6 +70,13 @@
     for (let i = 0; i < bytes.length; i += step) { const key = [...bytes.slice(i, i + step)].map(c => c.charCodeAt(0).toString(16).padStart(2, "0")).join(""); t += map.has(key) ? map.get(key) : step === 1 ? bytes[i] : ""; }
     return t || bytes;
   }
+  /** What a text operator puts on the page: the text it shows, a line break or a gap. @param {string} x @param {any[]} nums its operands */
+  function operatorText(x, nums) {
+    if (x === "T*" || x === "ET" || x === "Tm") return "\n";
+    if (x === "Td" || x === "TD") { const ty = nums[nums.length - 1]; return typeof ty === "number" && Math.abs(ty) > 0.5 ? "\n" : " "; }
+    if (!/^(?:T[jJ]|['"])$/.test(x)) return "";
+    const v = nums.pop(); return (x[0] === "T" ? "" : "\n") + (typeof v === "string" ? v : "");
+  }
   /** The text of one content stream. */
   function contentText(src, map, w) {
     let out = ""; const tok = /\((?:\\[\s\S]|[^\\()]|\((?:\\[\s\S]|[^\\()])*\))*(?:\)|$)|<[0-9a-fA-F\s]*>|\[|\]|-?\d*\.?\d+|\/[^\s/<>[\]()]+|[A-Za-z'"*]+/g; let m; let arr = null; const nums = []; // eslint-disable-line regexp/no-super-linear-move -- a string or name is read once: to its end, or to the end of the stream
@@ -81,11 +88,7 @@
       if (x === "]") { nums.push(arr); continue; }
       if (x[0] === "(" || x[0] === "<") { const t = decodeStr(str(x), map, w); if (arr !== null) arr += t; else nums.push(t); continue; }
       if (/^-?(?:\d*\.)?\d+$/.test(x)) { if (arr !== null && +x < -180) arr += " "; else if (arr === null) nums.push(+x); continue; }
-      if (x === "Tj" || x === "TJ") { const v = nums.pop(); if (typeof v === "string") out += v; arr = null; }
-      else if (x === "'" || x === '"') { const v = nums.pop(); out += "\n" + (typeof v === "string" ? v : ""); }
-      else if (x === "T*" || x === "ET") out += "\n";
-      else if (x === "Td" || x === "TD") { const ty = nums[nums.length - 1]; if (typeof ty === "number" && Math.abs(ty) > 0.5) out += "\n"; else out += " "; }
-      else if (x === "Tm") out += "\n";
+      out += operatorText(x, nums); if (x === "Tj" || x === "TJ") arr = null;
       if (/^[A-Za-z'"*]+$/.test(x)) nums.length = 0;
     }
     return out;

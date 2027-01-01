@@ -254,6 +254,14 @@ function createBus(cfg, { logger = null, adapters = null, dataDir = null, nodeId
     const value = Buffer.from(JSON.stringify(env), "utf8");
     return { value, headers: { [SIG_HEADER]: "v1=" + sign(value).toString("hex") } };
   }
+  /** Why a correctly signed envelope does not belong here and now: another topic, a sender that may not publish it, its time. */
+  function misplaced(t, env) {
+    if (env.topic !== t.name) return "topic";
+    if (!t.from.includes(env.from)) return "sender";
+    const now = clock();
+    if (env.at > now + FUTURE_MS) return "future";
+    return t.mode !== "log" && now - env.at > cfg.maxAgeMs ? "stale" : null;
+  }
   /** A received message → {ok: true, env, payload} or {ok: false, reason} (see the header for the order of checks). */
   function verify(t, value, headers) {
     if (!Buffer.isBuffer(value) || value.length > cfg.maxMessageBytes) return { ok: false, reason: "size" };
@@ -267,11 +275,7 @@ function createBus(cfg, { logger = null, adapters = null, dataDir = null, nodeId
     let env, parsed;
     try { parsed = I.parseJson(value.toString("utf8"), { maxDepth: 32 }); } catch (e) { return { ok: false, reason: "json" }; }
     try { env = I.check(ENVELOPE, parsed, []); } catch (e) { return { ok: false, reason: "envelope" }; }
-    if (env.topic !== t.name) return { ok: false, reason: "topic" };
-    if (!t.from.includes(env.from)) return { ok: false, reason: "sender" };
-    const now = clock();
-    if (env.at > now + FUTURE_MS) return { ok: false, reason: "future" };
-    if (t.mode !== "log" && now - env.at > cfg.maxAgeMs) return { ok: false, reason: "stale" };
+    const wrong = misplaced(t, env); if (wrong) return { ok: false, reason: wrong };
     let raw = env.payload;
     if (t.sealed) {
       if (typeof env.sealed !== "string" || "payload" in env) return { ok: false, reason: "seal" };

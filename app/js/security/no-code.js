@@ -19,14 +19,18 @@ const NoCode = (() => {
   const LINKS = /^(?:xlink:)?href$|^src$|^(?:form)?action$|^data$/, RUNS = /^(?:javascript|vbscript):|^data:(?:text\/html|text\/xml|application\/x(?:html|ml))/i;
   /** The one script link the app makes: its "add to Trellis" bookmarklet for this page's address. @param {string} v */
   const bookmarklet = v => v.startsWith("javascript:(function(){var u=" + JSON.stringify(location.href.split(/[?#]/)[0]).replace(/%/g, "%25") + ";");
+  const plain = (/** @type {string} */ v) => v.replace(/[\0-\x20]/g, "");
+  /** Whether an element goes as a whole. noscript and raw-text elements read differently in the live page (or inside an
+   *  <svg>) than here, so markup could hide in them. @param {any} el */
+  const runs = el => /^(?:script|base|noscript)$/.test(el.localName) || (/^(?:style|noembed|noframes|xmp|iframe)$/.test(el.localName) && /<[a-z!/]/i.test(el.textContent || ""))
+    || (el.localName === "meta" && el.hasAttribute("http-equiv")) || /href/i.test(el.getAttribute("attributeName") || "")
+    || (/^(?:object|embed)$/.test(el.localName) && RUNS.test(plain(el.getAttribute("data") || el.getAttribute("src") || "")));
   /** Take out of root what could run. @param {any} root @returns {number} how much was removed */
   function wash(root) {
     let n = 0;
     for (const el of root.querySelectorAll("*")) {
-      // noscript and raw-text elements read differently in the live page (or inside an <svg>) than here: markup could hide in them
-      if (/^(?:script|base|noscript)$/.test(el.localName) || (/^(?:style|noembed|noframes|xmp|iframe)$/.test(el.localName) && /<[a-z!/]/i.test(el.textContent || "")) || (el.localName === "meta" && el.hasAttribute("http-equiv")) || /href/i.test(el.getAttribute("attributeName") || "")) { el.remove(); n++; continue; }
-      if (/^(?:object|embed)$/.test(el.localName) && RUNS.test((el.getAttribute("data") || el.getAttribute("src") || "").replace(/[\0-\x20]/g, ""))) { el.remove(); n++; continue; }
-      for (const a of [...el.attributes]) if (/^on|^srcdoc$/i.test(a.name) || (LINKS.test(a.name) && RUNS.test(a.value.replace(/[\0-\x20]/g, "")) && !bookmarklet(a.value))) { el.removeAttribute(a.name); n++; }
+      if (runs(el)) { el.remove(); n++; continue; }
+      for (const a of [...el.attributes]) if (/^on|^srcdoc$/i.test(a.name) || (LINKS.test(a.name) && RUNS.test(plain(a.value)) && !bookmarklet(a.value))) { el.removeAttribute(a.name); n++; }
       if (el.content && el.content.querySelectorAll) n += wash(el.content);
     }
     return n;
@@ -51,7 +55,7 @@ const NoCode = (() => {
     TT.createPolicy("default", {
       createHTML: (/** @type {string} */ s, /** @type {string} */ type, /** @type {string} */ sink) => (pass && s === pass) || / parseFromString$/.test(sink) ? s : / srcdoc$/.test(sink) ? no() : clean(s), // a parsed document is inert: nothing in it loads or runs
       createScript: no,
-      createScriptURL: (/** @type {string} */ u, /** @type {string} */ type, /** @type {string} */ sink) => ((/^HTML(?:Object|Embed)/.test(sink) ? !RUNS.test(u.replace(/[\0-\x20]/g, "")) : fileOk(u)) ? u : no()), // an <object> shows a PDF: object-src says from where
+      createScriptURL: (/** @type {string} */ u, /** @type {string} */ type, /** @type {string} */ sink) => ((/^HTML(?:Object|Embed)/.test(sink) ? !RUNS.test(plain(u)) : fileOk(u)) ? u : no()), // an <object> shows a PDF: object-src says from where
     });
   }
   /** Show a whole HTML document in a frame that cannot reach this page. @param {HTMLIFrameElement} el @param {string} html */

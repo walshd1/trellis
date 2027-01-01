@@ -80,6 +80,11 @@
     return new Blob([raw], { type: attMime(a.type) }); // R19-05
   }
   W.blobFile = blobFile;
+  /** Why the server did not take a file: too large for it (413), or its space is full (507). @param {Response} r @param {string} name */
+  async function noRoom(r, name) {
+    const j = (await TrellisInbound.answer("server.api", r)) || {};
+    return r.status === 413 ? IT("blobTooBig", "{name} is larger than your sync server accepts ({limit}); it stays on this device.", { name, limit: fmtSize(j.limitBytes || 0) }) : IT("blobFull", "Your sync server's space for large files is full; {name} stays on this device.", { name });
+  }
   /** One upload pass: this device's large files that the server doesn't hold yet, as they are when the pass starts. → number uploaded */
   async function uploadPass() {
     const srv = await server(); const files = F(); if (!srv || !files) return 0;
@@ -94,7 +99,7 @@
           const up = await blobBody(b); if (!up) break; // locked meanwhile
           const hash = up.hash;
           const r = await fetch(srv.base + "/v1/attachments/blobs/" + hash, { method: "PUT", headers: { Authorization: "Bearer " + srv.token, "Content-Type": "application/octet-stream" }, body: up.body });
-          if (r.status === 413 || r.status === 507) { const j = (await TrellisInbound.answer("server.api", r)) || {}; W.blob.err[a.id] = r.status === 413 ? IT("blobTooBig", "{name} is larger than your sync server accepts ({limit}); it stays on this device.", { name: a.name, limit: fmtSize(j.limitBytes || 0) }) : IT("blobFull", "Your sync server's space for large files is full; {name} stays on this device.", { name: a.name }); continue; }
+          if (r.status === 413 || r.status === 507) { W.blob.err[a.id] = await noRoom(r, a.name); continue; }
           if (!r.ok) throw new Error("HTTP " + r.status);
           if (setBlob(kind, o.id, a.id, hash, up.enc)) { n++; W.blob.up++; }
         } catch (e) { W.blob.lastErr = String((e && e.message) || e); }
