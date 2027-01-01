@@ -330,41 +330,59 @@ function createWorkspace({ store, service, config, clock = () => new Date(), log
   }
 
   /* ---------- PATCH ---------- */
-  async function patch(ns, body) {
-    if (!body || typeof body !== "object") throw new HttpError(400, "send a JSON object");
+  const isRecord = x => !!x && typeof x === "object";
+  /** Turning a feature on needs its permission, which was asked for when the account was connected. */
+  function needFeature(account, feature, message) { if (!(account.features || []).includes(feature)) throw new HttpError(409, message); }
+  function patchMicrosoft(cc, ms) {
+    if (!ms || !isRecord(ms.calendar)) return;
+    if (!cc.microsoft) throw new HttpError(409, "connect Microsoft 365 first");
+    if ("on" in ms.calendar) { if (ms.calendar.on) needFeature(cc.microsoft, "calendar", "connect Microsoft 365 again with the calendar permission"); cc.microsoft.calendar.on = !!ms.calendar.on; }
+    if ("tz" in ms.calendar) cc.microsoft.calendar.tz = String(ms.calendar.tz || "").slice(0, 80);
+  }
+  function patchGmail(google, gmail) {
+    if ("label" in gmail) { const l = String(gmail.label || "STARRED"); if (!/^[A-Za-z0-9_-]{1,100}$/.test(l)) throw new HttpError(400, "gmail.label must be a label id such as STARRED or Label_12"); google.gmail.label = l; }
+    if ("on" in gmail) { if (gmail.on) needFeature(google, "gmail", "connect Google again with the Gmail permission"); google.gmail.on = !!gmail.on; }
+  }
+  function patchCalendarWatch(google, watch) {
+    if ("calendarId" in watch) { const id = String(watch.calendarId || "primary"); if (id.length > 200 || /[\s/]/.test(id)) throw new HttpError(400, "calendarId must be a calendar id"); google.calendarWatch.calendarId = id; }
+    if ("on" in watch) { if (watch.on) needFeature(google, "calendar", "connect Google again with the calendar permission"); google.calendarWatch.on = !!watch.on; }
+  }
+  function patchGoogle(cc, g) {
+    if (!isRecord(g)) return;
+    if ((g.gmail || g.calendarWatch) && !cc.google) throw new HttpError(409, "connect Google first");
+    if (isRecord(g.gmail)) patchGmail(cc.google, g.gmail);
+    if (isRecord(g.calendarWatch)) patchCalendarWatch(cc.google, g.calendarWatch);
+  }
+  /** One chat channel's settings x. url: the checked webhook address, "" to remove it (the digest and reminders go with it). */
+  function patchChannel(x, n, url) {
+    if ("url" in n) { x.url = url; if (!x.url) { x.digest = false; x.reminders = false; } }
+    if ("digest" in n) x.digest = !!n.digest;
+    if ("reminders" in n) x.reminders = !!n.reminders;
+    if ("time" in n) { if (!TIME_RE.test(String(n.time))) throw new HttpError(400, "time must be HH:MM"); x.time = n.time; }
+    if ((x.digest || x.reminders) && !x.url) throw new HttpError(400, "save the webhook address before turning on the digest or reminders");
+  }
+  /** What can be checked before the settings are read: the time zone, and the webhook addresses → {teams?, gchat?}. */
+  function checkPatch(body) {
     const urls = {};
-    if (body.notify && typeof body.notify === "object") for (const k of ["teams", "gchat"]) { const n = body.notify[k]; if (n && typeof n === "object" && "url" in n && n.url) urls[k] = checkChatUrl(k, n.url, config.hookAllowHosts || []); }
+    if (isRecord(body.notify)) for (const k of ["teams", "gchat"]) { const n = body.notify[k]; if (isRecord(n) && "url" in n && n.url) urls[k] = checkChatUrl(k, n.url, config.hookAllowHosts || []); }
     if (body.microsoft && body.microsoft.calendar && "tz" in body.microsoft.calendar && body.microsoft.calendar.tz) { try { new Intl.DateTimeFormat("en", { timeZone: String(body.microsoft.calendar.tz) }); } catch { throw new HttpError(400, "calendar.tz must be a time zone name like Europe/London"); } }
-    let changedNotify = [];
+    return urls;
+  }
+  /** PATCH: change the settings named in the body; a webhook address set or removed is audited. */
+  async function patch(ns, body) {
+    if (!isRecord(body)) throw new HttpError(400, "send a JSON object");
+    const urls = checkPatch(body);
+    const changedNotify = [];
     const c = await update(ns, cc => {
-      const ms = body.microsoft, g = body.google;
-      if (ms && ms.calendar && typeof ms.calendar === "object") {
-        if (!cc.microsoft) throw new HttpError(409, "connect Microsoft 365 first");
-        if ("on" in ms.calendar) { if (ms.calendar.on && !(cc.microsoft.features || []).includes("calendar")) throw new HttpError(409, "connect Microsoft 365 again with the calendar permission"); cc.microsoft.calendar.on = !!ms.calendar.on; }
-        if ("tz" in ms.calendar) cc.microsoft.calendar.tz = String(ms.calendar.tz || "").slice(0, 80);
-      }
-      if (g && typeof g === "object") {
-        if ((g.gmail || g.calendarWatch) && !cc.google) throw new HttpError(409, "connect Google first");
-        if (g.gmail && typeof g.gmail === "object") {
-          if ("label" in g.gmail) { const l = String(g.gmail.label || "STARRED"); if (!/^[A-Za-z0-9_-]{1,100}$/.test(l)) throw new HttpError(400, "gmail.label must be a label id such as STARRED or Label_12"); cc.google.gmail.label = l; }
-          if ("on" in g.gmail) { if (g.gmail.on && !(cc.google.features || []).includes("gmail")) throw new HttpError(409, "connect Google again with the Gmail permission"); cc.google.gmail.on = !!g.gmail.on; }
-        }
-        if (g.calendarWatch && typeof g.calendarWatch === "object") {
-          if ("calendarId" in g.calendarWatch) { const id = String(g.calendarWatch.calendarId || "primary"); if (id.length > 200 || /[\s/]/.test(id)) throw new HttpError(400, "calendarId must be a calendar id"); cc.google.calendarWatch.calendarId = id; }
-          if ("on" in g.calendarWatch) { if (g.calendarWatch.on && !(cc.google.features || []).includes("calendar")) throw new HttpError(409, "connect Google again with the calendar permission"); cc.google.calendarWatch.on = !!g.calendarWatch.on; }
-        }
-      }
-      if (body.notify && typeof body.notify === "object") for (const k of ["teams", "gchat"]) {
-        const n = body.notify[k]; if (!n || typeof n !== "object") continue;
-        const x = cc.notify[k];
-        if ("url" in n) { x.url = urls[k] || ""; if (!x.url) { x.digest = false; x.reminders = false; } changedNotify.push(k + (x.url ? ":set" : ":removed")); }
-        if ("digest" in n) x.digest = !!n.digest;
-        if ("reminders" in n) x.reminders = !!n.reminders;
-        if ("time" in n) { if (!TIME_RE.test(String(n.time))) throw new HttpError(400, "time must be HH:MM"); x.time = n.time; }
-        if ((x.digest || x.reminders) && !x.url) throw new HttpError(400, "save the webhook address before turning on the digest or reminders");
+      patchMicrosoft(cc, body.microsoft);
+      patchGoogle(cc, body.google);
+      for (const k of isRecord(body.notify) ? ["teams", "gchat"] : []) {
+        const n = body.notify[k]; if (!isRecord(n)) continue;
+        patchChannel(cc.notify[k], n, urls[k] || "");
+        if ("url" in n) changedNotify.push({ k, change: urls[k] ? "set" : "removed" });
       }
     });
-    for (const what of changedNotify) audit("integration.notify", { ns, target: "workspace:" + what.split(":")[0], change: what.split(":")[1], result: "ok" });
+    for (const { k, change } of changedNotify) audit("integration.notify", { ns, target: "workspace:" + k, change, result: "ok" });
     return view(c);
   }
 
