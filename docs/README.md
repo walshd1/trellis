@@ -35,6 +35,7 @@ hand. `scripts/docs-index.test.js` checks that every file under `docs/` has a ro
 | `api/openapi.json` | Living | The API's OpenAPI description |
 | `ACCESSIBILITY.md` | Living | What is tested for accessibility and the known gaps |
 | `ACCESSIBILITY-CONFORMANCE.md` | Living | WCAG 2.2 AA self-assessment |
+| `ACCESSIBILITY-AUDIT-2027-01.md` | Record | Measurements for keyboard, switch, voice, low vision and neurodivergent users, and the plan for the fixes |
 
 ## Guides for contributors
 
