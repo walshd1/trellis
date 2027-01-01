@@ -95,65 +95,131 @@ const stripMeta = t => { const m = /\s\^([a-z0-9]{4,12})\s*$/.exec(t); const id 
 const idAttr = id => (id ? ` id="b-${esc(id.replace(/[^a-z0-9]/g, ""))}"` : "");
 /** Whether line i of L starts a new block (fence, math, heading, rule, quote, list, details, callout, table), ending a paragraph. @param {string[]} L @param {number} i */
 function isStart(L, i) { const l = L[i]; return /^\s*(`{3,}|~{3,})/.test(l) || /^\s*\$\$/.test(l) || /^#{1,6}\s/.test(l) || HR.test(l) || /^\s{0,3}>/.test(l) || LIST.test(l) || /^\s*<\/?details\b/i.test(l) || /^:{3,}/.test(l) || (l.includes("|") && i + 1 < L.length && SEP.test(L[i + 1])); }
+/* One reader per kind of block: given the line it may start at, its HTML (null: nothing to show) and the line after it, or
+   null when the line starts another kind of block. BLOCK_READERS has the order they are tried in. */
+/** @typedef {(L: string[], i: number, b: number, o: any, depth: number) => {html: string | null, next: number} | null} BlockReader */
+/** ``` or ~~~ up to a fence of at least the same length. @type {BlockReader} */
+function codeBlock(L, i, b) {
+  const m = /^\s*(`{3,}|~{3,})\s*(?!\s)([\w+#.-]*)\s*$/.exec(L[i]); if (!m) return null;
+  const f = m[1]; let j = i + 1; const body = []; const close = new RegExp("^\\s*" + (f[0] === "`" ? "`" : "~") + "{" + f.length + ",}\\s*$");
+  while (j < b && !close.test(L[j])) body.push(L[j++]);
+  return { html: `<pre${m[2] ? ` data-lang="${esc(m[2].toLowerCase())}"` : ""}><code>${esc(body.join("\n"))}</code></pre>`, next: Math.min(j + 1, b) };
+}
+/** $$ … $$ on one line or several: the formula's source. @type {BlockReader} */
+function mathBlock(L, i, b) {
+  if (!/^\s*\$\$/.test(L[i])) return null;
+  let j = i; const body = [L[i].replace(/^\s*\$\$/, "")];
+  if (!/\$\$\s*$/.test(body[0]) || body[0].trim() === "") { j++; while (j < b && !/\$\$\s*$/.test(L[j])) body.push(L[j++]); if (j < b) body.push(L[j].replace(/\$\$\s*$/, "")); }
+  return { html: `<pre class="math"><code>${esc(body.join("\n").replace(/\$\$\s*$/, "").trim())}</code></pre>`, next: j + 1 };
+}
+/** # to ######, with its own block id or one made from its text. @type {BlockReader} */
+function headingBlock(L, i, b, o) {
+  const m = /^(#{1,6})\s+(\S.*|)$/.exec(L[i]); if (!m) return null;
+  const x = stripMeta(m[2].replace(/\s+#+\s*$/, "")); const lv = m[1].length;
+  const id = x.id ? idAttr(x.id) : o.headingIds ? ` id="${esc(o.headingIds(slug(x.t)))}"` : "";
+  return { html: `<h${lv}${id}>${inline(x.t, o)}</h${lv}>`, next: i + 1 };
+}
+/** @type {BlockReader} */
+const ruleBlock = (L, i) => (HR.test(L[i]) ? { html: /^\s*\*\s+\*\s+\*\s*$/.test(L[i]) ? '<hr class="dots">' : "<hr>", next: i + 1 } : null);
+/** The lines of a <details> that goes on below its first line, up to its own </details>, and its summary when it is on the
+ * next line (found: the one on the first line). @param {string[]} L @param {number} j @param {number} b @param {string | null} found */
+function detailsLines(L, j, b, found) {
+  const inner = []; let depth = 0;
+  const m = found === null && j < b ? /^\s*<summary>([\s\S]*?)<\/summary>\s*$/i.exec(L[j]) : null; if (m) j++;
+  for (; j < b; j++) {
+    if (/^\s*<details\b/i.test(L[j])) depth++;
+    else if (/^\s*<\/details>\s*$/i.test(L[j])) { if (depth) depth--; else { j++; break; } }
+    inner.push(L[j]);
+  }
+  return { summary: m ? m[1] : found || "", inner, next: j };
+}
+/** A toggle: <details> on one line or several; a summary written as a heading keeps its size. @type {BlockReader} */
+function detailsBlock(L, i, b, o, depth) {
+  const ln = L[i]; if (!/^\s*<details\b/i.test(ln)) return null;
+  const sm = /<summary>([\s\S]*?)<\/summary>/i.exec(ln);
+  const d = /<\/details>\s*$/i.test(ln) && sm
+    ? { summary: sm[1], inner: [ln.replace(/^\s*<details[^>]*>\s*<summary>[\s\S]*?<\/summary>/i, "").replace(/<\/details>\s*$/i, "")], next: i + 1 }
+    : detailsLines(L, i + 1, b, sm && sm[1]);
+  const hm = /^\s*<h([1-6])>([\s\S]*?)<\/h\1>\s*$/i.exec(d.summary);
+  const summary = hm ? `<span class="h${hm[1]}">${inline(hm[2], o)}</span>` : inline(d.summary, o);
+  return { html: `<details open><summary>${summary}</summary>${blocks(d.inner, 0, d.inner.length, o, depth + 1)}</details>`, next: d.next };
+}
+/** A </details> without its <details>: left out. @type {BlockReader} */
+const strayDetailsEnd = (L, i) => (/^\s*<\/details>\s*$/i.test(L[i]) ? { html: null, next: i + 1 } : null);
+/** Columns and gallery fences (:::): a gallery's pictures; of columns the content, in order. @type {BlockReader} */
+function colonFence(L, i, b, o) {
+  const m = /^(:{3,})\s*(?!\s)([a-z]*)\s*$/i.exec(L[i]); if (!m) return null;
+  if (m[2].toLowerCase() !== "gallery") return { html: null, next: i + 1 };
+  let j = i + 1; const imgs = []; while (j < b && !/^:{3,}\s*$/.test(L[j])) { imgs.push(L[j]); j++; }
+  return { html: `<div class="gallery">${imgs.map(x => inline(x, o)).join("")}</div>`, next: j + 1 };
+}
+/** The app's table line ("<!-- trellis:table opts=hcol,num -->"). @param {string} ln */
+const tableMeta = ln => /^\s*<!--\s*trellis:table\b([^>]*)-->\s*$/.exec(ln);
+/** The table's class attribute for the options of its table line: header column, numbered rows (app/js/notes/editor-tables.js). @param {RegExpExecArray | null} tm */
+function tableClass(tm) {
+  const opts = ((tm && /\bopts=([a-z,]+)/.exec(tm[1])) || ["", ""])[1].split(",");
+  const cls = (opts.includes("hcol") ? " hc" : "") + (opts.includes("num") ? " nm" : "");
+  return cls ? ` class="${cls.trim()}"` : "";
+}
+/** One cell: a merged cell ("<!-- span:2x1 -->", columns x rows) spans, a cell it covers ("span:0x0") is left out (app/js/notes/editor-tables.js). @param {string} tag @param {string} c @param {string} align @param {any} o */
+function tableCell(tag, c, align, o) {
+  const s = /^(?:<!-- bg:[a-z]+ -->\s*)?<!-- span:(\d)x(\d) -->/.exec(c); if (s && !+s[1]) return "";
+  return `<${tag}${s ? ` colspan="${s[1]}" rowspan="${s[2]}"` : ""}${align ? ` style="text-align:${align}"` : ""}>${inline(s ? c.slice(s[0].length).trim() : c, o)}</${tag}>`;
+}
+/** A pipe table, with the app's table line before it or not. @type {BlockReader} */
+function tableBlock(L, i, b, o) {
+  const tm = tableMeta(L[i]), h0 = tm ? i + 1 : i;
+  if (!(h0 + 1 < b && L[h0].includes("|") && SEP.test(L[h0 + 1]))) return null;
+  const head = cells(L[h0]); const al = cells(L[h0 + 1]).map((/** @type {string} */ c) => (/^:-+:$/.test(c) ? "center" : /-:$/.test(c) ? "right" : ""));
+  let j = h0 + 2; const rows = []; while (j < b && L[j].includes("|") && L[j].trim()) rows.push(cells(L[j++]));
+  const noHead = head.every((/** @type {string} */ c) => !c);
+  const thead = noHead ? "" : `<thead><tr>${head.map((c, k) => tableCell("th", c, al[k], o)).join("")}</tr></thead>`;
+  const tbody = rows.map(r => `<tr>${head.map((_, k) => tableCell("td", r[k] || "", al[k], o)).join("")}</tr>`).join("");
+  return { html: `<div class="tw"><table${tableClass(tm)}>${thead}<tbody>${tbody}</tbody></table></div>`, next: j };
+}
+/** A table line without a table after it: left out. @type {BlockReader} */
+const strayTableMeta = (L, i) => (tableMeta(L[i]) ? { html: null, next: i + 1 } : null);
+/** > lines: a quote, or a callout when they start with [!kind]. @type {BlockReader} */
+function quoteBlock(L, i, b, o, depth) {
+  if (!/^\s{0,3}>/.test(L[i])) return null;
+  let j = i; const body = []; while (j < b && /^\s{0,3}>/.test(L[j])) body.push(L[j++].replace(/^\s{0,3}> ?/, ""));
+  const cm = /^\[!(note|tip|important|warning|caution|info|success|danger|question)\][+-]?\s*(\S.*|)$/i.exec(body[0] || "");
+  if (!cm) return { html: `<blockquote>${blocks(body, 0, body.length, o, depth + 1)}</blockquote>`, next: j };
+  const rest = [cm[2]].concat(body.slice(1));
+  return { html: `<aside class="callout c-${esc(cm[1].toLowerCase())}">${blocks(rest, 0, rest.length, o, depth + 1)}</aside>`, next: j };
+}
+/** @type {BlockReader} */
+const listBlock = (L, i, b, o) => (LIST.test(L[i]) ? list(L, i, b, o) : null);
+/** A picture on a line of its own, its alt text as the caption. @type {BlockReader} */
+function imageBlock(L, i, b, o) {
+  const m = /^\s*!\[([^\]\n]*)\]\(([^)\s]+)\)\s*$/.exec(L[i]); if (!m) return null;
+  const cap = esc(m[1].split("|")[0]), src = imgSrc(m[2], o);
+  return { html: src ? `<figure><img src="${esc(src)}" alt="${cap}">${cap ? `<figcaption>${cap}</figcaption>` : ""}</figure>` : `<p class="img-missing">${cap || "image"}</p>`, next: i + 1 };
+}
+/** [[toc]]: a mark render() replaces once it has every heading. @type {BlockReader} */
+const tocBlock = (L, i) => (/^\s*\[\[toc\]\]\s*$/.test(L[i]) ? { html: "\u0003TOC\u0003", next: i + 1 } : null);
+/** Anything else: the lines up to a blank one or the start of another block. @param {string[]} L @param {number} i @param {number} b @param {any} o */
+function paragraphBlock(L, i, b, o) {
+  const para = [L[i]]; let j = i + 1; while (j < b && L[j].trim() && !isStart(L, j)) para.push(L[j++]);
+  const x = stripMeta(para.join("\n"));
+  return { html: x.t.trim() ? `<p${idAttr(x.id)}>${inline(x.t, o)}</p>` : null, next: j };
+}
+/** @type {BlockReader[]} */
+const BLOCK_READERS = [codeBlock, mathBlock, headingBlock, ruleBlock, detailsBlock, strayDetailsEnd, colonFence, tableBlock, strayTableMeta, quoteBlock, listBlock, imageBlock, tocBlock];
+/** The block that starts at line i. @param {string[]} L @param {number} i @param {number} b @param {any} o @param {number} depth */
+function readBlock(L, i, b, o, depth) {
+  for (const read of BLOCK_READERS) { const block = read(L, i, b, o, depth); if (block) return block; }
+  return paragraphBlock(L, i, b, o);
+}
 /** Render lines a..b of the Markdown as HTML blocks (everything escaped; nesting at most 12 deep). @param {string[]} L @param {number} a @param {number} b @param {any} o options @param {number} depth @returns {string} */
 function blocks(L, a, b, o, depth) {
   const out = []; let i = a;
   if (depth > 12) return `<p>${esc(L.slice(a, b).join(" "))}</p>`;
   while (i < b) {
-    const ln = L[i]; let m;
-    if (!ln.trim()) { i++; continue; }
-    if ((m = /^\s*(`{3,}|~{3,})\s*(?!\s)([\w+#.-]*)\s*$/.exec(ln))) {
-      const f = m[1]; let j = i + 1; const body = []; const close = new RegExp("^\\s*" + (f[0] === "`" ? "`" : "~") + "{" + f.length + ",}\\s*$");
-      while (j < b && !close.test(L[j])) body.push(L[j++]);
-      out.push(`<pre${m[2] ? ` data-lang="${esc(m[2].toLowerCase())}"` : ""}><code>${esc(body.join("\n"))}</code></pre>`); i = Math.min(j + 1, b); continue;
-    }
-    if (/^\s*\$\$/.test(ln)) {
-      let j = i; const body = [ln.replace(/^\s*\$\$/, "")]; if (!/\$\$\s*$/.test(body[0]) || body[0].trim() === "") { j++; while (j < b && !/\$\$\s*$/.test(L[j])) body.push(L[j++]); if (j < b) body.push(L[j].replace(/\$\$\s*$/, "")); }
-      out.push(`<pre class="math"><code>${esc(body.join("\n").replace(/\$\$\s*$/, "").trim())}</code></pre>`); i = j + 1; continue;
-    }
-    if ((m = /^(#{1,6})\s+(\S.*|)$/.exec(ln))) { const x = stripMeta(m[2].replace(/\s+#+\s*$/, "")); const lv = m[1].length; const id = x.id ? idAttr(x.id) : o.headingIds ? ` id="${esc(o.headingIds(slug(x.t)))}"` : ""; out.push(`<h${lv}${id}>${inline(x.t, o)}</h${lv}>`); i++; continue; }
-    if (HR.test(ln)) { out.push(/^\s*\*\s+\*\s+\*\s*$/.test(ln) ? '<hr class="dots">' : "<hr>"); i++; continue; }
-    if (/^\s*<details\b/i.test(ln)) {
-      let j = i, depthD = 0, summary = ""; const inner = [];
-      const sm = /<summary>([\s\S]*?)<\/summary>/i.exec(ln); if (sm) summary = sm[1];
-      const one = /<\/details>\s*$/i.test(ln) && sm; if (one) { const rest = ln.replace(/^\s*<details[^>]*>\s*<summary>[\s\S]*?<\/summary>/i, "").replace(/<\/details>\s*$/i, ""); inner.push(rest); j = i + 1; }
-      else { j = i + 1; if (!sm && j < b && (m = /^\s*<summary>([\s\S]*?)<\/summary>\s*$/i.exec(L[j]))) { summary = m[1]; j++; } for (; j < b; j++) { if (/^\s*<details\b/i.test(L[j])) depthD++; else if (/^\s*<\/details>\s*$/i.test(L[j])) { if (depthD) depthD--; else { j++; break; } } inner.push(L[j]); } }
-      const hm = /^\s*<h([1-6])>([\s\S]*?)<\/h\1>\s*$/i.exec(summary); const st = hm ? hm[2] : summary;
-      out.push(`<details open><summary>${hm ? `<span class="h${hm[1]}">${inline(st, o)}</span>` : inline(st, o)}</summary>${blocks(inner, 0, inner.length, o, depth + 1)}</details>`); i = j; continue;
-    }
-    if (/^\s*<\/details>\s*$/i.test(ln)) { i++; continue; }
-    if ((m = /^(:{3,})\s*(?!\s)([a-z]*)\s*$/i.exec(ln))) { // columns / gallery fences: the content, in order
-      if (m[2].toLowerCase() === "gallery") { let j = i + 1; const imgs = []; while (j < b && !/^:{3,}\s*$/.test(L[j])) { imgs.push(L[j]); j++; } out.push(`<div class="gallery">${imgs.map(x => inline(x, o)).join("")}</div>`); i = j + 1; continue; }
-      i++; continue;
-    }
-    const tm = /^\s*<!--\s*trellis:table\b([^>]*)-->\s*$/.exec(ln);
-    const topt = ((tm && /\bopts=([a-z,]+)/.exec(tm[1])) || ["", ""])[1].split(","); // header column, numbered rows (app/js/notes/editor-tables.js)
-    const tcls = (topt.includes("hcol") ? " hc" : "") + (topt.includes("num") ? " nm" : "");
-    const h0 = tm ? i + 1 : i;
-    if (h0 + 1 < b && L[h0].includes("|") && SEP.test(L[h0 + 1])) {
-      const head = cells(L[h0]); const al = cells(L[h0 + 1]).map((/** @type {string} */ c) => (/^:-+:$/.test(c) ? "center" : /-:$/.test(c) ? "right" : ""));
-      let j = h0 + 2; const rows = []; while (j < b && L[j].includes("|") && L[j].trim()) rows.push(cells(L[j++]));
-      /** @param {number} k */
-      const st = k => (al[k] ? ` style="text-align:${al[k]}"` : "");
-      const noHead = head.every((/** @type {string} */ c) => !c);
-      /** One cell: a merged cell ("<!-- span:2x1 -->", columns x rows) spans, a cell it covers ("span:0x0") is left out (app/js/notes/editor-tables.js). @param {string} tag @param {string} c @param {number} k */
-      const tc = (tag, c, k) => { const s = /^(?:<!-- bg:[a-z]+ -->\s*)?<!-- span:(\d)x(\d) -->/.exec(c); return s && !+s[1] ? "" : `<${tag}${s ? ` colspan="${s[1]}" rowspan="${s[2]}"` : ""}${st(k)}>${inline(s ? c.slice(s[0].length).trim() : c, o)}</${tag}>`; };
-      out.push(`<div class="tw"><table${tcls ? ` class="${tcls.trim()}"` : ""}>${noHead ? "" : `<thead><tr>${head.map((c, k) => tc("th", c, k)).join("")}</tr></thead>`}<tbody>${rows.map(r => `<tr>${head.map((_, k) => tc("td", r[k] || "", k)).join("")}</tr>`).join("")}</tbody></table></div>`);
-      i = j; continue;
-    }
-    if (tm) { i++; continue; }
-    if (/^\s{0,3}>/.test(ln)) {
-      let j = i; const body = []; while (j < b && /^\s{0,3}>/.test(L[j])) body.push(L[j++].replace(/^\s{0,3}> ?/, ""));
-      const cm = /^\[!(note|tip|important|warning|caution|info|success|danger|question)\][+-]?\s*(\S.*|)$/i.exec(body[0] || "");
-      if (cm) { const rest = [cm[2]].concat(body.slice(1)); out.push(`<aside class="callout c-${esc(cm[1].toLowerCase())}">${blocks(rest, 0, rest.length, o, depth + 1)}</aside>`); }
-      else out.push(`<blockquote>${blocks(body, 0, body.length, o, depth + 1)}</blockquote>`);
-      i = j; continue;
-    }
-    if (LIST.test(ln)) { const r = list(L, i, b, o); out.push(r.html); i = r.next; continue; }
-    if ((m = /^\s*!\[([^\]\n]*)\]\(([^)\s]+)\)\s*$/.exec(ln))) { const parts = m[1].split("|"); const src = imgSrc(m[2], o); out.push(src ? `<figure><img src="${esc(src)}" alt="${esc(parts[0])}">${parts[0] ? `<figcaption>${esc(parts[0])}</figcaption>` : ""}</figure>` : `<p class="img-missing">${esc(parts[0] || "image")}</p>`); i++; continue; }
-    if (/^\s*\[\[toc\]\]\s*$/.test(ln)) { out.push("\u0003TOC\u0003"); i++; continue; }
-    const para = [ln]; let j = i + 1; while (j < b && L[j].trim() && !isStart(L, j)) para.push(L[j++]);
-    const x = stripMeta(para.join("\n")); if (x.t.trim()) out.push(`<p${idAttr(x.id)}>${inline(x.t, o)}</p>`); i = j;
+    if (!L[i].trim()) { i++; continue; }
+    const block = readBlock(L, i, b, o, depth);
+    if (block.html !== null) out.push(block.html);
+    i = block.next;
   }
   return out.join("\n");
 }

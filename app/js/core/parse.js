@@ -505,63 +505,76 @@ const Filter = (() => {
     while (p && !seen.has(p)) { seen.add(p); names.unshift(p.name || ""); p = p.parentId ? F.projects[p.parentId] : null; }
     return names.join(".");
   }
+  const never = () => false;
+  /** A term that cannot be read: its message goes to the errors and it matches nothing. */
+  const refuse = (errors, message) => { errors.push(message); return never; };
+  const TW_CMP = { lt: (a, b) => a < b, gt: (a, b) => a > b, le: (a, b) => a <= b, is: (a, b) => a === b, not: (a, b) => a !== b };
+  /** attr.mod:date: with a time in it to the minute, otherwise by day. */
+  function twDateTest(attr, mod, val, term, F, errors) {
+    const b = twValue(val, makeCtx({ now: F.now, settings: { weekStart: F.ws }, whole: true })), cmp = TW_CMP[mod];
+    if (!b || !cmp) return refuse(errors, `Couldn't read the date '${val}' in ${term}. Try eom, now+2d, fri or 2026-11-20.`);
+    const keyOf = s => (b.length <= 10 ? s.slice(0, 10) : s.length > 10 ? s.slice(0, 16) : s.slice(0, 10) + "T00:00");
+    return t => { const s = twStamp(t[attr]); return s ? cmp(keyOf(s), b) : mod === "not"; };
+  }
+  /** priority.mod:H|M|L|number, by the bands import / export / urgency / contexts use too (lib/tw-prio.js): H = High and above, M = Medium, L = Low. */
+  function twPriorityTest(mod, val, errors) {
+    const bd = (globalThis.TwPrio || (() => { try { return require("../../lib/tw-prio.js"); } catch (e) { return require("./tw-prio.js"); } })()).band(lc(val));
+    if (!bd || !TW_CMP[mod]) return refuse(errors, `Couldn't read the priority '${val}'. Use H, M, L or 0–5.`);
+    const [lo, hi] = bd, inBand = p => p >= lo && p <= hi;
+    const test = { is: inBand, not: p => !inBand(p), lt: p => p < lo, gt: p => p > hi, le: p => p <= hi }[mod]; return t => test(t.priority || 0);
+  }
+  /** status:x with Taskwarrior's words (pending, completed, deleted, waiting, recurring) or a Trellis status. */
+  function twStatusTest(lv, F) {
+    const ST = { pending: twOpen, completed: t => t.status === "done" || t.status === "archived", deleted: t => !!t.deletedAt, waiting: t => twAhead(t.start, F), recurring: t => !!t.recurrence };
+    return ST[lv] || (t => t.status === lv);
+  }
+  /** project:x is that project by its name or path; not also leaves out its subprojects, isnt is the exact negation of is. */
+  function twProjectTest(mod, val, F) {
+    const lv = lc(val), ids = projectIds(F, val); if (mod === "not") return t => !(t.projectId && ids.has(t.projectId));
+    const exact = t => { const pth = lc(projPath(t, F)); return !!t.projectId && (pth === lv || lc((F.projects[t.projectId] || {}).name) === lv); };
+    return mod === "is" ? exact : t => !exact(t);
+  }
+  const TW_TEXT = { has: (x, v) => x.includes(v), sw: (x, v) => x.startsWith(v), ew: (x, v) => x.endsWith(v) }, TW_NOT = { not: "is", hasnt: "has", noword: "word" };
+  /** attr.mod:text: one of the values (valuesOf(t)) passes; not, hasnt and noword: none does. project.before:B … compares the texts. */
+  function twTextTest(valuesOf, mod, lv) {
+    const neg = TW_NOT[mod], m = neg || mod, wre = new RegExp(`(^|[^\\p{L}\\p{N}_])${escRe(lv)}($|[^\\p{L}\\p{N}_])`, "u");
+    const test = m === "word" ? x => wre.test(x) : TW_TEXT[m] || TW_CMP[m] || TW_CMP.is, some = t => valuesOf(t).some(x => test(x, lv));
+    return neg ? t => !some(t) : some;
+  }
+  /** uuid:<prefix>: a Taskwarrior uuid prefix (js/taskwarrior/tw-format.js uuidAtom, loaded on first use); nothing until it is there. */
+  function twUuidTest(lv, F, errors) {
+    const U = typeof TWA == "object" && TWA.uuidAtom; if (U) return U(lv, tctx(F).byId, errors);
+    try { lzJS("taskwarrior/tw-format").then(scheduleRender, () => {}); } catch (e) { /* Node: no loader */ }
+  }
+  /** The test of a known attribute with its modifier and value; term: the "attr.mod:" before the value, as typed. */
+  function twAttrTest(attr, mod, val, term, F, errors) {
+    const get = t => (attr === "project" ? (t.projectId ? projPath(t, F) : "") : attr === "tags" ? t.tags || [] : attr === "priority" ? t.priority || 0 : t[attr]);
+    const empty = t => { const v = get(t); return v == null || v === "" || v === 0 || (Array.isArray(v) && !v.length); };
+    if (mod === "none") return empty;
+    if (mod === "any") return t => !empty(t);
+    if (TW_DATE_ATTR.has(attr)) return twDateTest(attr, mod, val, term, F, errors);
+    if (attr === "priority") return twPriorityTest(mod, val, errors);
+    const exactly = mod === "is" || mod === "not", lv = lc(val);
+    if (attr === "status" && exactly) { const f = twStatusTest(lv, F); return mod === "is" ? f : t => !f(t); }
+    if (attr === "project" && (exactly || mod === "isnt")) return twProjectTest(mod, val, F);
+    return twTextTest(t => [].concat(get(t)).map(lc), mod, lv);
+  }
+  /** What attr:value without a modifier asks: no value = none, texts contain it, the rest equal it. */
+  const twDefaultMod = (attr, val) => (val === "" ? "none" : attr === "title" || attr === "notes" ? "has" : "is");
   /** The test for a Taskwarrior attribute term attr[.modifier]:value (project, tags, due, priority …; before, after,
    * has, startswith, word, none, any …). Null when it is not one, or a Mindwtr / trellis key keeps its own meaning; an
    * unknown attribute or modifier adds an error and never matches. */
   function twAttrAtom(raw, F, errors) {
     const m = /^([a-z]+)(?:\.([a-z]+))?:(.*)$/i.exec(raw); if (!m) return null;
-    const key = m[1].toLowerCase(), attr = TW_ATTR[key];
-    if (!attr) { if (m[2] && TW_MODS[m[2].toLowerCase()] && key !== "cf") { errors.push(`Unknown attribute '${m[1]}' in ${m[1]}.${m[2]}:. Use a built-in attribute (project, tags, due, priority …) or a global property.`); return () => false; } return null; }
-    const modName = m[2] ? m[2].toLowerCase() : null;
+    const key = m[1].toLowerCase(), attr = TW_ATTR[key], modName = m[2] ? m[2].toLowerCase() : null; let mod = modName && TW_MODS[modName];
+    if (!attr) return mod && key !== "cf" ? refuse(errors, `Unknown attribute '${m[1]}' in ${m[1]}.${m[2]}:. Use a built-in attribute (project, tags, due, priority …) or a global property.`) : null;
     if (!modName && (MW_KEYS.includes(key) || key === "tag")) return null; // Mindwtr / trellis keys keep their meaning
-    let mod = modName ? TW_MODS[modName] : null;
-    if (modName && !mod) { errors.push(`Unknown modifier '.${modName}'. Use before, after, by, is, not, has, hasnt, startswith, endswith, word, noword, none or any.`); return () => false; }
-    const val = m[3].trim().replace(/^"(.*)"$/, "$1"), lv = lc(val);
-    // uuid:<prefix>: a Taskwarrior uuid prefix (js/taskwarrior/tw-format.js uuidAtom, loaded on first use)
-    if (key === "uuid" && !mod) { const U = typeof TWA == "object" && TWA.uuidAtom; if (U) { const f = U(lv, tctx(F).byId, errors); if (f) return f; } else try { lzJS("taskwarrior/tw-format").then(scheduleRender, () => {}); } catch (e) { /* Node: no loader */ } }
-    if (!mod) mod = val === "" ? "none" : attr === "title" || attr === "notes" ? "has" : "is";
+    if (modName && !mod) return refuse(errors, `Unknown modifier '.${modName}'. Use before, after, by, is, not, has, hasnt, startswith, endswith, word, noword, none or any.`);
+    const val = m[3].trim().replace(/^"(.*)"$/, "$1");
+    if (key === "uuid" && !mod) { const f = twUuidTest(lc(val), F, errors); if (f) return f; }
+    if (!mod) mod = twDefaultMod(attr, val);
     if (mod === "isnt" && attr !== "project") mod = "not"; // round 11 (bug 2): isnt is the exact negation of is; only projects tell them apart
-    const get = t => (attr === "project" ? (t.projectId ? projPath(t, F) : "") : attr === "tags" ? t.tags || [] : attr === "priority" ? t.priority || 0 : t[attr]);
-    const empty = v => v == null || v === "" || v === 0 || (Array.isArray(v) && !v.length);
-    if (mod === "none") return t => empty(get(t));
-    if (mod === "any") return t => !empty(get(t));
-    const cmp = (a, b) => (mod === "lt" ? a < b : mod === "gt" ? a > b : mod === "le" ? a <= b : mod === "not" ? a !== b : a === b);
-    if (TW_DATE_ATTR.has(attr)) {
-      const b = twValue(val, makeCtx({ now: F.now, settings: { weekStart: F.ws }, whole: true }));
-      if (!b || !["lt", "gt", "le", "is", "not"].includes(mod)) { errors.push(`Couldn't read the date '${val}' in ${m[0].slice(0, m[0].length - m[3].length)}. Try eom, now+2d, fri or 2026-11-20.`); return () => false; }
-      const timed = b.length > 10;
-      return t => { const s = twStamp(t[attr]); if (!s) return mod === "not"; const k = timed ? (s.length > 10 ? s.slice(0, 16) : s.slice(0, 10) + "T00:00") : s.slice(0, 10); return cmp(k, b); };
-    }
-    if (attr === "priority") {
-      // one table with import / export / urgency / contexts (lib/tw-prio.js): H = High and above, M = Medium, L = Low
-      const bd = (globalThis.TwPrio || (() => { try { return require("../../lib/tw-prio.js"); } catch (e) { return require("./tw-prio.js"); } })()).band(lv);
-      if (!bd || !["lt", "gt", "le", "is", "not"].includes(mod)) { errors.push(`Couldn't read the priority '${val}'. Use H, M, L or 0–5.`); return () => false; }
-      const inBand = p => p >= bd[0] && p <= bd[1];
-      return t => { const p = t.priority || 0; return mod === "is" ? inBand(p) : mod === "not" ? !inBand(p) : mod === "lt" ? p < bd[0] : mod === "gt" ? p > bd[1] : p <= bd[1]; };
-    }
-    if (attr === "status") {
-      const ST = { pending: twOpen, completed: t => t.status === "done" || t.status === "archived", deleted: t => !!t.deletedAt, waiting: t => twAhead(t.start, F), recurring: t => !!t.recurrence };
-      const f = ST[lv] || (t => t.status === lv);
-      if (mod === "is") return f; if (mod === "not") return t => !f(t);
-    }
-    if (attr === "project" && (mod === "is" || mod === "not" || mod === "isnt")) {
-      const ids = projectIds(F, val);
-      const exact = t => { const pth = lc(projPath(t, F)); return !!t.projectId && (pth === lv || lc((F.projects[t.projectId] || {}).name) === lv); };
-      return mod === "is" ? exact : mod === "isnt" ? t => !exact(t) : t => !(t.projectId && ids.has(t.projectId));
-    }
-    const vals = t => { const g = get(t); return (Array.isArray(g) ? g : [g]).map(lc); };
-    const wre = new RegExp(`(^|[^\\p{L}\\p{N}_])${escRe(lv)}($|[^\\p{L}\\p{N}_])`, "u");
-    switch (mod) {
-      case "is": return t => vals(t).some(x => x === lv);
-      case "not": return t => !vals(t).some(x => x === lv);
-      case "has": return t => vals(t).some(x => x.includes(lv));
-      case "hasnt": return t => !vals(t).some(x => x.includes(lv));
-      case "sw": return t => vals(t).some(x => x.startsWith(lv));
-      case "ew": return t => vals(t).some(x => x.endsWith(lv));
-      case "word": return t => vals(t).some(x => wre.test(x));
-      case "noword": return t => !vals(t).some(x => wre.test(x));
-      default: return t => vals(t).some(x => cmp(x, lv)); // project.before:B …
-    }
+    return twAttrTest(attr, mod, val, m[0].slice(0, m[0].length - m[3].length), F, errors);
   }
   /** A Taskwarrior filter term, or null when it is not one. */
   function twAtom(raw, F, errors) {
@@ -839,6 +852,86 @@ const Filter = (() => {
   }
 
   /* ---- trellis dialect (legacy app behaviour) ---- */
+  /** A task's planned day; one in the past rolls to today, as in the Today view. Date words look at the deadline (due) and at
+   *  this day (Todoist "date", Things When, SP planned); overdue is about deadlines only. */
+  const plannedDay = (t, F) => { const d = twDay(t.planned); return d && d < F.T ? F.T : d; };
+  const isPast = (v, F) => (String(v).length > 10 ? toDate(v) < F.now : twDay(v) < F.T);
+  const onDay = (day, F) => t => twDay(t.due) === day || plannedDay(t, F) === day;
+  const overdue = F => t => (!!t.due && isPast(t.due, F)) || (F.plannedOverdue && !t.due && !!t.planned && isPast(t.planned, F));
+  const starred = () => t => !!t.starred, repeats = () => t => !!(t.recurrence || t.repeat), noTag = () => t => !(t.tags || []).length;
+  const myDay = F => t => (F.vs ? F.vs(t, "myDay") : t.myDay) === F.T; // F.vs: a shared space's task as this member sees it (C68)
+  const focused = F => t => !!(F.vs ? F.vs(t, "focused") : t.focused);
+  /** Terms that are fixed words: the test each one makes. */
+  const TERM_WORDS = {
+    __proto__: null, today: F => onDay(F.T, F), tomorrow: F => onDay(ymd(addD(F.today, 1)), F), overdue, od: overdue,
+    "no date": () => t => !t.due && !t.planned, "no due date": () => t => !t.due,
+    starred, important: starred, star: starred, myday: myDay, "my day": myDay, focused, focus: focused, repeat: repeats, recurring: repeats,
+    "no project": () => t => !t.projectId, "no context": () => t => !(t.contexts || []).length, "no tag": noTag, "no label": noTag,
+  };
+  /** round 3 (bug 3): in a filter, two or more filter terms joined by spaces mean AND ("#a #b", "size.is:large +work"): the
+   *  terms; plain words after a term stay with it ("#Refresh the kitchen" is one name, as before). */
+  function joinedTerms(text) {
+    const words = /\s/.test(text) ? text.match(/"[^"]*"?|\S+/g) || [] : [], terms = []; let run = [];
+    if (words.filter(isTermWord).length < 2) return [];
+    const end = () => { if (run.length) terms.push(run.join(" ")); run = []; };
+    words.forEach(w => { if (isTermWord(w)) end(); run.push(w); }); end();
+    return terms;
+  }
+  /** "7 days" (due or planned within them) and p1 to p4. */
+  function countTerm(a, F) {
+    let m = a.match(/^(\d+)\s*days?$/);
+    if (m) { const e = ymd(addD(F.today, +m[1])), inRange = d => !!d && d >= F.T && d <= e; return t => inRange(twDay(t.due)) || inRange(plannedDay(t, F)); }
+    m = a.match(/^p([1-4])$/); if (!m) return null;
+    const p = +m[1]; return t => { const v = t.priority || 0; return p === 1 ? v >= 4 : p === 4 ? v <= 1 : v === 5 - p; };
+  }
+  /** #name, ~name, @name and +name. Sigils follow the active quick-add mode, so a query reads the way capture writes: Mindwtr /
+   *  Super Productivity "#tag +project", Todoist "#project @label" (a context of that name matches too), otherwise
+   *  "#project +tag @context". */
+  function sigilTerm(a, F) {
+    const n = a.slice(1), { mode } = F; if (!n) return null;
+    const inProject = () => { const nn = norm(n); return t => { const p = F.projects[t.projectId]; return !!p && norm(p.name).startsWith(nn); }; };
+    if (a[0] === "#") return mode === "mindwtr" || mode === "superprod" || mode === "ticktick" ? t => hier(t.tags, n) : inProject();
+    if (a[0] === "~" && mode === "ticktick") return inProject();
+    if (a[0] === "@") return mode === "todoist" ? t => hier(t.tags, n) || hier(t.contexts, n) : t => hier(t.contexts, n);
+    return a[0] === "+" ? plusTerm(n, F) : null; // round 3: a tag (and, in Mindwtr / SP modes, a project)
+  }
+  const TERM_CMP = { "<": (a, b) => a < b, "<=": (a, b) => a <= b, ">": (a, b) => a > b, ">=": (a, b) => a >= b, "=": (a, b) => a === b };
+  /** energy:low|med|high. */
+  function energyTerm(a, errors) {
+    const m = a.match(/^energy:(\w+)$/); if (!m) return null;
+    const e = ENERGY[m[1]]; if (!e) return refuse(errors, `Unknown energy '${m[1]}'. Use low, med or high.`);
+    return t => t.energy === e || (e === "medium" && t.energy === "med");
+  }
+  /** time<=30, time>60, time=15, time:none; anything else that starts with time is an error and a text search. */
+  function timeTerm(a, raw, F, errors) {
+    const m = a.match(/^time\s*(<=|>=|<|>|=)\s*(\d+)$/), cmp = m && TERM_CMP[m[1]];
+    // round 11 (MS To Do bug 1): "Include tasks that don't have a value set" keeps tasks without an estimate
+    if (m) return t => (t.estimate ? cmp(t.estimate, +m[2]) : F.includeNulls);
+    if (/^time\s*[:=]\s*none$/.test(a)) return t => !t.estimate; // no estimate yet
+    if (/^time\b/.test(a)) errors.push(`Couldn't read '${raw.trim()}'. Use time<=30, time>60 or time=15.`);
+    return null;
+  }
+  /** The day a planned: value names: today, tomorrow, 7d, 2w, 1m or a date; null when it is none of them. */
+  function plannedValue(v, F) {
+    if (v === "today") return F.T;
+    const rel = v === "tomorrow" ? [0, 1, "d"] : /^(\d+)([dwm])$/.exec(v); if (!rel) return toDate(v) && v.length === 10 ? v : null;
+    return ymd(rel[2] === "m" ? addM(F.today, +rel[1]) : addD(F.today, (rel[2] === "w" ? 7 : 1) * rel[1]));
+  }
+  /** planned:today · planned:tomorrow · planned:<=7d · planned:2026-11-20 · planned:none · planned:any */
+  function plannedTerm(a, F, errors) {
+    const m = a.match(/^planned:(<=|>=|<|>|=)?(.*)$/); if (!m) return null;
+    const v = m[2].trim(); if (v === "none") return t => !t.planned; if (v === "any") return t => !!t.planned;
+    const day = plannedValue(v, F), cmp = TERM_CMP[m[1] || "="]; if (!day) return refuse(errors, `Couldn't read the date '${v}' in planned:. Use today, tomorrow, 7d, 2w or 2026-01-15.`);
+    return t => { const d = twDay(t.planned); return d ? cmp(d, day) : false; };
+  }
+  /** A single term of the trellis dialect (a: raw, trimmed and in lower case); one that is no filter term searches the text. */
+  function trellisTerm(a, raw, F, errors) {
+    if (TERM_WORDS[a]) return TERM_WORDS[a](F);
+    if (STATUS_TOK[a]) { const st = STATUS_TOK[a]; return t => t.status === st; }
+    const w = a.replace(/^search:\s*/, "").replace(/^"(.*)"$/, "$1");
+    return countTerm(a, F) || sigilTerm(a, F) || energyTerm(a, errors) || timeTerm(a, raw, F, errors) || plannedTerm(a, F, errors) || (t => textOf(t).includes(w));
+  }
+  /** Compile a query of the trellis dialect (& | ! xor and parentheses around terms): {fn(task), errors, wantsDone}. */
   function compileTrellis(q, F) {
     const errors = [];
     const toks = []; let buf = "";
@@ -862,73 +955,13 @@ const Filter = (() => {
       if (tk === "(") { i++; const e = expr(); if (toks[i] === ")") i++; return e; }
       i++; return atom(tk || "");
     };
-    const T = F.T;
-    const dayOf = v => (v ? String(v).slice(0, 10) : null);
     const atom = raw => {
-      const a = raw.trim().toLowerCase(); let m;
+      const a = raw.trim().toLowerCase();
       if (!a || a === ")" || a === "&" || a === "|" || a === XOR) return () => true;
-      // round 3 (bug 3): in a filter, two or more filter terms joined by spaces mean AND ("#a #b", "size.is:large +work");
-      // plain words after a term stay with it ("#Refresh the kitchen" is one name, as before)
-      const parts0 = filterish && /\s/.test(raw.trim()) ? raw.trim().match(/"[^"]*"?|\S+/g) || [] : [];
-      if (parts0.filter(isTermWord).length > 1) {
-        const segs = []; let run = [];
-        parts0.forEach(p => { if (isTermWord(p)) { if (run.length) segs.push(run.join(" ")); run = [p]; } else run.push(p); });
-        if (run.length) segs.push(run.join(" "));
-        if (segs.length > 1) { const fs = segs.map(x => atom(x)); return t => fs.every(f => f(t)); }
-      }
+      const segs = filterish ? joinedTerms(raw.trim()) : [];
+      if (segs.length > 1) { const fs = segs.map(x => atom(x)); return t => fs.every(f => f(t)); }
       if (/^#twbq\d+z$/.test(a)) { const ph = a.slice(1); return t => (t.tags || []).includes(ph); } // js/taskwarrior/urgency.js term placeholders, in every quick-add mode
-      const tw = twAtom(raw.trim(), F, errors); if (tw) return tw;
-      const tdx = todoistAtom(a, F, errors); if (tdx) return tdx;
-      // Date words look at the deadline (due) and the planned day (Todoist "date", Things When, SP planned): a planned
-      // day in the past rolls to today, as in the Today view. Overdue is about deadlines only.
-      const plannedDay = t => { const d = dayOf(t.planned); return d && d < T ? T : d; };
-      if (a === "today") return t => dayOf(t.due) === T || plannedDay(t) === T;
-      if (a === "overdue" || a === "od") return t => (!!t.due && (String(t.due).length > 10 ? toDate(t.due) < F.now : dayOf(t.due) < T)) || (F.plannedOverdue && !t.due && !!t.planned && (String(t.planned).length > 10 ? toDate(t.planned) < F.now : dayOf(t.planned) < T));
-      if (a === "tomorrow") { const d = ymd(addD(F.today, 1)); return t => dayOf(t.due) === d || plannedDay(t) === d; }
-      if (a === "no date") return t => !t.due && !t.planned;
-      if (a === "no due date") return t => !t.due;
-      if ((m = a.match(/^(\d+)\s*days?$/))) { const e = ymd(addD(F.today, +m[1])); const inR = d => !!d && d >= T && d <= e; return t => inR(dayOf(t.due)) || inR(plannedDay(t)); }
-      if ((m = a.match(/^p([1-4])$/))) { const p = +m[1]; return t => { const v = t.priority || 0; return p === 1 ? v >= 4 : p === 2 ? v === 3 : p === 3 ? v === 2 : v <= 1; }; }
-      // Sigils follow the active quick-add mode, so a query reads the way capture writes: Mindwtr / Super Productivity
-      // "#tag +project", Todoist "#project @label" (a context of that name matches too), otherwise "#project +tag @context".
-      const projPrefix = n => t => { const p = F.projects[t.projectId]; return !!p && norm(p.name).startsWith(n); };
-      const tagFirst = F.mode === "mindwtr" || F.mode === "superprod";
-      if (a[0] === "#" && a.length > 1) { if (tagFirst || F.mode === "ticktick") { const n = a.slice(1); return t => hier(t.tags, n); } return projPrefix(norm(a.slice(1))); }
-      if (a[0] === "~" && a.length > 1 && F.mode === "ticktick") return projPrefix(norm(a.slice(1)));
-      if (a[0] === "@" && a.length > 1) { const n = a.slice(1); if (F.mode === "todoist") return t => hier(t.tags, n) || hier(t.contexts, n); return t => hier(t.contexts, n); }
-      if (a[0] === "+" && a.length > 1) return plusTerm(a.slice(1), F); // round 3: a tag (and, in Mindwtr / SP modes, a project)
-      if (["starred", "important", "star"].includes(a)) return t => !!t.starred;
-      if (a === "myday" || a === "my day") return t => (F.vs ? F.vs(t, "myDay") : t.myDay) === T; // F.vs: a shared space's task as this member sees it (C68)
-      if (a === "focused" || a === "focus") return t => !!(F.vs ? F.vs(t, "focused") : t.focused);
-      if (STATUS_TOK[a]) { const st = STATUS_TOK[a]; return t => t.status === st; }
-      if ((m = a.match(/^energy:(\w+)$/))) {
-        const e = ENERGY[m[1]];
-        if (!e) { errors.push(`Unknown energy '${m[1]}'. Use low, med or high.`); return () => false; }
-        return t => t.energy === e || (e === "medium" && t.energy === "med");
-      }
-      if ((m = a.match(/^time\s*(<=|>=|<|>|=)\s*(\d+)$/))) {
-        const v = +m[2], op = m[1];
-        // round 11 (MS To Do bug 1): "Include tasks that don't have a value set" keeps tasks without an estimate
-        return t => { const e = t.estimate; if (!e) return F.includeNulls; return op === "<=" ? e <= v : op === ">=" ? e >= v : op === "<" ? e < v : op === ">" ? e > v : e === v; };
-      }
-      if (/^time\s*[:=]\s*none$/.test(a)) return t => !t.estimate; // no estimate yet
-      if (/^time\b/.test(a)) errors.push(`Couldn't read '${raw.trim()}'. Use time<=30, time>60 or time=15.`);
-      if ((m = a.match(/^planned:(<=|>=|<|>|=)?(.*)$/))) {
-        // planned:today · planned:tomorrow · planned:<=7d · planned:2026-11-20 · planned:none · planned:any
-        const op = m[1] || "=", v = m[2].trim();
-        if (v === "none") return t => !t.planned;
-        if (v === "any") return t => !!t.planned;
-        const rel = /^(\d+)([dwm])$/.exec(v);
-        const day = v === "today" ? F.T : v === "tomorrow" ? ymd(addD(F.today, 1)) : rel ? ymd(rel[2] === "d" ? addD(F.today, +rel[1]) : rel[2] === "w" ? addD(F.today, 7 * rel[1]) : addM(F.today, +rel[1])) : toDate(v) && v.length === 10 ? v : null;
-        if (!day) { errors.push(`Couldn't read the date '${v}' in planned:. Use today, tomorrow, 7d, 2w or 2026-01-15.`); return () => false; }
-        return t => { const d = dayOf(t.planned); if (!d) return false; return op === "=" ? d === day : op === "<" ? d < day : op === "<=" ? d <= day : op === ">" ? d > day : d >= day; };
-      }
-      if (a === "repeat" || a === "recurring") return t => !!(t.recurrence || t.repeat);
-      if (a === "no project") return t => !t.projectId;
-      if (a === "no context") return t => !(t.contexts || []).length;
-      if (a === "no tag" || a === "no label") return t => !(t.tags || []).length;
-      const w = a.replace(/^search:\s*/, "").replace(/^"(.*)"$/, "$1");
-      return t => textOf(t).includes(w);
+      return twAtom(raw.trim(), F, errors) || todoistAtom(a, F, errors) || trellisTerm(a, raw, F, errors);
     };
     const fn = toks.length ? expr() : () => true;
     return { fn, errors, wantsDone: TW_WANTS_DONE.test(q) };
