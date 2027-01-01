@@ -52,7 +52,7 @@ function createApp(config, opts = {}) {
     records: createRecords({ config, service }),
     sync: createSync({ config, service, spaces, live }),
     services: createServices({ connect: parts.connect, models: parts.models, devices, ws, oauthGoogle: parts.oauthGoogle, clientIp, tsec, bearerOf: auth.bearerOf, publicBase }),
-    access: createAccess({ accessWatch: parts.accessWatch }),
+    access: createAccess({ accessWatch: parts.accessWatch, devices, config }),
     capture: createCapture({ config, store, service, quota }),
     integrations: createIntegrations({ config, webdav: parts.webdav, nextcloud, prsync: parts.prsync, govNotify: parts.govNotify, imap, omni, integrations, pushHooks, audit, publicBase }),
     tools: createTools({ config, store, spaces, previewRate: parts.previewRate, tokenKey: parts.tokenKey, linkPreview: parts.linkPreview, unsplash: parts.unsplash, converter, convertRate: parts.convertRate, abuseGate: parts.abuseGate, refRecord: parts.refRecord, publish, icsFetcher: parts.icsFetcher, publicBase }),

@@ -340,7 +340,7 @@ function createPushHooks({ store, service, config, clock = () => new Date(), log
   }
   /** Try every queued delivery that is due (first attempts right away, retries on schedule). */
   async function flush(ns, now = clock()) {
-    if (!fetchImpl) return 0;
+    if (!fetchImpl || (config.outPaused && await config.outPaused(ns))) return 0; // cut off by the owner (src/access-watch.js)
     const c = await load(ns);
     const due = c.hooks.queue.filter(q => q.nextAt <= now.getTime());
     if (!due.length) return 0;
@@ -498,7 +498,7 @@ function createPushHooks({ store, service, config, clock = () => new Date(), log
   const noteBefore = (ns, result, now) => { const b = beforeCache.get(ns); if (b) { b.lastAt = now.getTime(); b.lastResult = result; } update(ns, cc => { if (cc.hooks.before) { cc.hooks.before.lastAt = now.getTime(); cc.hooks.before.lastResult = result; } }).catch(() => {}); };
   /** Called by service.mutate inside the write lock. Throws HttpError 409 to reject; may change tasks in s. */
   const beforeWrite = {
-    wants: async ns => { const b = await beforeOf(ns); return !!(b && b.active !== false && b.url); },
+    wants: async ns => { const b = await beforeOf(ns); return !!(b && b.active !== false && b.url) && !(config.outPaused && await config.outPaused(ns)); }, // cut off by the owner: not asked
     /* Every change is checked (red team R11-04): the changes go out in batches of BEFORE_BATCH (one signed POST each). Round
        3 (bugs 5, 6): the batches go out together under one deadline for the whole write (BEFORE_DEADLINE_MS), so the
        write lock is held at most that long; a batch without a 2xx answer by then refuses the whole write (503), a
@@ -506,7 +506,7 @@ function createPushHooks({ store, service, config, clock = () => new Date(), log
        client request may change at most BEFORE_MAX tasks while a hook is set (413, saying so); the server's own
        producers (task-source syncs) split their writes below it. */
     async run(ns, s, changes, now, { prior = 0 } = {}) {
-      const b = await beforeOf(ns); if (!b || b.active === false || !b.url) return;
+      const b = await beforeOf(ns); if (!(await beforeWrite.wants(ns))) return;
       // prior: changes already checked earlier in the same HTTP request (an MCP JSON-RPC batch: src/service.js withHookBudget)
       if (prior + changes.length > BEFORE_MAX) { noteBefore(ns, "too many changes", now); throw new HttpError(413, `this request changes ${prior + changes.length} tasks; while a before-write hook is set, one request may change at most ${BEFORE_MAX} (the hook checks them in batches of ${BEFORE_BATCH} within ${BEFORE_DEADLINE_MS / 1000} s). Send it in parts of ${BEFORE_MAX} or fewer.`, { error: "too many changes in one request for the before-write hook", changes: prior + changes.length, max: BEFORE_MAX }); }
       const deadline = Date.now() + BEFORE_DEADLINE_MS; const parts = [];

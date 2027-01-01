@@ -253,6 +253,9 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   add("DELETE", V + "/mcp-keys/:id", { body: EMPTY });
   add("GET POST DELETE", V + "/:secretUrl", { params: { secretUrl: /^(?:calendar-feed|mcp-url|broker-url|email-in)$/ }, body: EMPTY });
   add("GET", V + "/access"); // what opens the library from outside, and how much it read (src/handlers/access.js)
+  add("POST", V + "/access/cut-off", { body: J(S.obj({ devices: S.bool() }), 4096) });
+  add("POST", V + "/access/outgoing", { body: EMPTY });
+  add("POST", V + "/access/:kind/:id", { params: { kind: /^[a-z]{2,20}$/, id: ID }, body: J(S.obj({ action: S.enumOf("pause", "resume", "revoke") }, { req: ["action"] }), 4096) });
   // devices and the setup key (src/devices.js)
   add("GET POST", V + "/setup-key", { body: EMPTY });
   add("GET POST", V + "/devices", { body: J(S.obj({ id: S.str({ max: 64 }), credential: S.str({ max: 200 }), name: S.str({ max: 200, nfc: true }), platform: S.str({ max: 100 }), proofKey: S.maybe(S.str({ max: 200 })) }), 4096) });

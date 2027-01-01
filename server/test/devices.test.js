@@ -141,9 +141,9 @@ describe("devices (/v1/devices)", () => {
 
   test("DV-03 remove: device_removed everywhere, streams end, its secrets go", async () => {
     const keep = await addDevice(h, "Desktop"); const lost = await addDevice(h, "Lost phone");
-    const mine = await h.api("POST", "/v1/api-tokens", { token: lost.credential, body: { label: "from phone", scopes: ["read"] } });
+    const mine = await h.api("POST", "/v1/api-tokens", { token: lost.credential, body: { label: "from phone", scopes: ["read", "library"] } });
     const cap = await h.api("POST", "/v1/capture-tokens", { token: lost.credential, body: { label: "phone cap" } });
-    const own = await h.api("POST", "/v1/api-tokens", { body: { label: "owner", scopes: ["read"] } });
+    const own = await h.api("POST", "/v1/api-tokens", { body: { label: "owner", scopes: ["read", "library"] } });
     assert.equal(mine.status, 201); assert.equal(cap.status, 201);
     const s = await stream(h, lost.credential);
     const del = await h.api("DELETE", "/v1/devices/" + lost.id, { token: keep.credential });
@@ -246,7 +246,7 @@ describe("devices (/v1/devices)", () => {
     const s = await startApp({ TRELLIS_SYNC_AUTH_FAILURE_MAX: "0" });
     try {
       const d = await addDevice(s, "Phone");
-      const api = await s.api("POST", "/v1/api-tokens", { body: { label: "script", scopes: ["read"] } });
+      const api = await s.api("POST", "/v1/api-tokens", { body: { label: "script", scopes: ["read", "library"] } });
       const cap = await s.api("POST", "/v1/capture-tokens", { body: { label: "watch" } });
       const cal = await s.api("POST", "/v1/calendar-feed", {});
       assert.equal((await s.api("POST", "/v1/setup-key", { token: d.credential })).status, 403, "a device can't make a setup key");
@@ -267,7 +267,7 @@ describe("devices (/v1/devices)", () => {
   });
 
   test("DV-10 who may do what", async () => {
-    const api = await h.api("POST", "/v1/api-tokens", { body: { label: "rw", scopes: ["read", "write"] } });
+    const api = await h.api("POST", "/v1/api-tokens", { body: { label: "rw", scopes: ["read", "write", "library"] } });
     assert.equal((await h.api("GET", "/v1/devices", { token: api.json.token })).status, 403, "API tokens can't");
     const rec = "trp_" + crypto.randomBytes(32).toString("base64url");
     assert.equal((await h.api("PUT", "/v1/recovery", { body: { token: rec } })).status, 201);

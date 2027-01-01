@@ -55,7 +55,7 @@ describe("backup and restore of the data directory", () => {
       const lost = { id: newId(), credential: newCred(), name: "Old phone", platform: "test" };
       for (const d of [keep, lost]) assert.equal((await h.api("POST", "/v1/devices", { body: d })).status, 201);
       assert.equal((await h.api("DELETE", "/v1/devices/" + lost.id, { token: keep.credential })).status, 200);
-      const api = await h.api("POST", "/v1/api-tokens", { body: { label: "Script", scopes: ["read"] } }); assert.equal(api.status, 201, api.text);
+      const api = await h.api("POST", "/v1/api-tokens", { body: { label: "Script", scopes: ["read", "library"] } }); assert.equal(api.status, 201, api.text);
       const cap = await h.api("POST", "/v1/capture-tokens", { body: { label: "Ring" } }); assert.equal(cap.status, 201);
       const blob = crypto.randomBytes(5000);
       assert.equal((await h.api("PUT", "/v1/attachments/tasks/t1/scan.bin", { raw: blob, headers: { "Content-Type": "application/octet-stream" } })).status < 300, true);

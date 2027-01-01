@@ -82,12 +82,13 @@ function createAuth({ store, nsSet, devices, tsec, clock, publicApi, spaces, aut
     return null;
   }
   /* ---- API token scopes (wave 9, Vikunja-style API tokens) ----
-     read: GET/HEAD of tasks, projects, areas, sections, search, pages, attachments, the snapshot, link previews, Unsplash search
+     library: with read, the whole library at once (GET /v1/data, POST /v1/delta), which read alone does not give.
+     read: GET/HEAD of tasks, projects, areas, sections, search, pages, attachments, link previews, Unsplash search
      (fetch-ics stays with full tokens).
      write: everything else on those (and PUT /v1/data, which also needs read). capture: POST /v1/capture (write includes it).
      Token management, secret URLs, capture tokens and integrations stay with the server-config (full) tokens.
      A token limited to projects sees and changes only those projects and their tasks (capture still lands in the Inbox). */
-  const API_SCOPES = ["read", "write", "capture"].concat(PUBLIC_API_SCOPES); // tasks:read … webhooks:manage: the public API's scopes (src/int-api.js)
+  const API_SCOPES = ["read", "write", "capture", "library"].concat(PUBLIC_API_SCOPES); // tasks:read … webhooks:manage: the public API's scopes (src/int-api.js)
   const LIMITED_OK = new Set(["tasks", "projects", "search", "capture"]);
   function checkScope(auth, M, seg) {
     if (auth.kind !== "api") return;
@@ -97,6 +98,8 @@ function createAuth({ store, nsSet, devices, tsec, clock, publicApi, spaces, aut
     if (auth.projects.length && !LIMITED_OK.has(top)) deny("this API token is limited to some projects: it can use /v1/tasks, /v1/projects, /v1/search and /v1/capture only");
     if (top === "capture" && M === "POST" && seg.length === 1) { if (!has("capture") && !has("write")) deny("this API token has no capture permission"); return; }
     // delta sync (POST /v1/delta) needs read like the snapshot; pushing entries needs write too (checked by the route)
+    // the whole library at once (the snapshot and delta sync) is a permission of its own: docs/ASSUMED-BREACH.md stage 2
+    if ((top === "delta" || top === "data") && has("read") && !has("library")) deny("this API token can't copy the whole library: that needs the `library` permission");
     if (top === "delta") { if (!has("read")) deny("syncing the library needs the read permission"); return; }
     const readish = ["contexts", "import", "tasks", "projects", "areas", "sections", "people", "search", "pages", "attachments", "data", "link-preview", "unsplash", "convert", "publish", "models"]; // publish: listing needs read; publishing, updating, unpublishing need write
     if (!readish.includes(top)) deny("API tokens can't manage tokens, secret addresses or integrations; use the server's own token");

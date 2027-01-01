@@ -30,12 +30,13 @@ test("CMP-01 buildContext returns every part, and calls none of the late callbac
   } finally { stop(ctx); }
 });
 
-test("CMP-02 the secret hooks are registered in their fixed order: tag the options, then the audit line", async () => {
+test("CMP-02 the secret hooks are registered in their fixed order: tag the options, then the audit line, then the owner's notice", async () => {
   const ctx = build({}, {});
   try {
     const H = ctx.store.secretHooks;
-    assert.strictEqual(H.options.length, 1); assert.strictEqual(H.created.length, 1); assert.strictEqual(H.revoked.length, 1);
+    assert.strictEqual(H.options.length, 1); assert.strictEqual(H.created.length, 2); assert.strictEqual(H.revoked.length, 1);
     assert.match(String(H.options[0]), /viaRecovery/, "the option hook is the recovery / device / library tag");
-    assert.match(String(H.created[0]), /secret\.create/, "the created hook is the audit line");
+    assert.match(String(H.created[0]), /secret\.create/, "the first created hook is the audit line");
+    assert.match(String(H.created[1]), /secret-made/, "the second is the notice (src/access-watch.js)");
   } finally { stop(ctx); }
 });

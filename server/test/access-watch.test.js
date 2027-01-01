@@ -1,5 +1,5 @@
 "use strict";
-/* The reading ledger and its notices (src/access-watch.js, GET /v1/access; docs/ASSUMED-BREACH.md stage 1).
+/* The reading ledger and its notices (src/access-watch.js, /v1/access; docs/ASSUMED-BREACH.md stages 1 to 3).
 
    AW-01  the thief's case: an API token used at home, then from another network to take the whole library: the owner's
           devices get "made", "new network" and "full copy" notices, and the audit log has them
@@ -10,6 +10,12 @@
    AW-05  a secret known on five networks is taken as one that moves; at most ten notices an hour reach the devices
    AW-06  the ledger survives a restart, drops days older than 30, and a damaged file starts an empty one
    AW-07  the MCP connector and the calendar feed are counted like the REST API
+   AW-08  the budget: a token that reads past it is paused (403 secret_paused on every route, MCP too), the owner is asked, a
+          device goes on reading and saving; resume lets it read twice as much, revoke ends it
+   AW-09  a read token can't take the whole library at once (snapshot, delta) without the library permission
+   AW-10  a new token or MCP secret lasts 90 days unless its maker says otherwise (null: for good)
+   AW-11  "Cut everything off": every secret refused, this device still syncs, the others signed out when asked; webhooks
+          stop until the owner lets them go on
    Run: cd server && node --test test/access-watch.test.js */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -20,7 +26,6 @@ const { createApp } = require("../src/app");
 const { createLogger } = require("../src/log");
 
 const HOME = { "X-Forwarded-For": "198.51.100.7" }, AWAY = { "X-Forwarded-For": "203.0.113.9" };
-const lib = h => h.app.devices;
 const ns = require("node:crypto").createHash("sha256").update(TOKEN_A).digest("hex");
 /** A server behind one trusted proxy, so a test can say where a request comes from. */
 const start = (env = {}, opts) => startApp(Object.assign({ TRELLIS_SYNC_TRUST_PROXY: "1" }, env), opts);
@@ -35,8 +40,8 @@ async function counted(h, id, n) {
   for (let i = 0; i < 200; i++) { const s = (await h.api("GET", "/v1/access")).json.secrets.find(x => x.id === id); if (s && s.n >= n) return s; await new Promise(r => setTimeout(r, 10)); }
   assert.fail("not counted");
 }
-const makeToken = async (h, label = "Backup", extra = {}) => { const r = await h.api("POST", "/v1/api-tokens", { body: Object.assign({ label, scopes: ["read"] }, extra) }); assert.equal(r.status, 201, r.text); return r.json; };
-const putLibrary = (h, n = 3) => h.api("PUT", "/v1/data", { body: snap("dev1", Object.fromEntries(Array.from({ length: n }, (_, i) => ["t" + i, task("t" + i, { title: "Plan the SECRETHOLIDAY " + i })]))) });
+const makeToken = async (h, label = "Backup", extra = {}) => { const r = await h.api("POST", "/v1/api-tokens", { body: Object.assign({ label, scopes: ["read", "library"] }, extra) }); assert.equal(r.status, 201, r.text); return r.json; };
+const putLibrary = async (h, n = 3) => { const r = await h.api("PUT", "/v1/data", { body: snap("dev1", Object.fromEntries(Array.from({ length: n }, (_, i) => ["t" + i, task("t" + i, "Plan the SECRETHOLIDAY " + i)]))) }); assert.equal(r.status, 200, r.text); return r; };
 
 test("AW-01 a token taken to another network to copy the library: the owner is told", async () => {
   const h = await start();
@@ -58,7 +63,7 @@ test("AW-02 counts and coarse networks only, for the library's own sign-in", asy
   const h = await start();
   try {
     await putLibrary(h); const t = await makeToken(h); const cap = (await h.api("POST", "/v1/capture-tokens", { body: { label: "Phone" } })).json;
-    await h.api("GET", "/v1/data", { token: t.token, headers: AWAY });
+    assert.ok((await h.api("GET", "/v1/data", { token: t.token, headers: AWAY })).text.includes("SECRETHOLIDAY"));
     const s = await counted(h, t.id, 1);
     assert.equal(s.f, 1); assert.ok(s.b > 200, "bytes sent: " + s.b); assert.equal(s.nets, 1); assert.equal(s.reads, true);
     await h.app.accessWatch.stop();
@@ -133,6 +138,70 @@ test("AW-07 MCP and the calendar feed are counted", async () => {
     const cal = new URL((await h.api("POST", "/v1/calendar-feed", { body: {} })).json.calendar.url).pathname;
     await h.api("GET", cal, { token: null, headers: HOME }); await notices(h, 3); await h.api("GET", cal, { token: null, headers: AWAY });
     assert.deepEqual((await notices(h, 2, "secret-net")).map(e => e.secret).sort(), ["calendar", "mcpkey"]);
-    assert.ok(lib(h));
   } finally { await h.close(); }
+});
+
+test("AW-08 past its budget a secret is paused; the owner's device is not", async () => {
+  const h = await start({ TRELLIS_SYNC_READ_BUDGET_MB: "1", TRELLIS_SYNC_READ_NOTICE_MB: "0" });
+  try {
+    await putLibrary(h, 1500); const t = await makeToken(h); let r, n = 0;
+    do { r = await h.api("GET", "/v1/data", { token: t.token }); } while (r.status === 200 && ++n < 40);
+    assert.equal(r.status, 403); assert.equal(r.json.code, "secret_paused"); assert.ok(n >= 2 && n < 40, "answers before the pause: " + n); assert.ok(!r.text.includes("SECRETHOLIDAY"));
+    assert.equal((await h.api("GET", "/v1/tasks", { token: t.token })).status, 403);
+    const [note] = await notices(h, 1, "secret-paused"); assert.equal(note.secretId, t.id); assert.match(note.text, /Was this you/);
+    for (let i = 0; i < n + 3; i++) assert.equal((await h.api("GET", "/v1/data")).status, 200, "the library's own key");
+    assert.equal((await putLibrary(h, 3)).status, 200);
+    const list = (await h.api("GET", "/v1/access")).json.secrets; assert.ok(list.find(s => s.id === t.id).pausedAt);
+    const act = (action, id = t.id) => h.api("POST", `/v1/access/api/${id}`, { body: { action } });
+    assert.equal((await act("resume")).status, 200); await putLibrary(h, 1500);
+    let again = 0; while (again < 60 && (await h.api("GET", "/v1/data", { token: t.token })).status === 200) again++;
+    assert.ok(again > n, `it may read more now: ${again} after ${n}`);
+    assert.equal((await act("revoke")).status, 200); assert.equal((await h.api("GET", "/v1/tasks", { token: t.token })).status, 401);
+    assert.equal((await act("resume")).status, 404); assert.equal((await act("steal")).status, 400);
+    const key = (await h.api("POST", "/v1/mcp-keys", { body: { name: "Assistant" } })).json; await h.api("POST", `/v1/access/mcpkey/${key.id}`, { body: { action: "pause" } });
+    const m = await h.api("POST", "/mcp", { token: key.token, headers: { Accept: "application/json, text/event-stream" }, body: { jsonrpc: "2.0", id: 1, method: "tools/list" } }); assert.equal(m.status, 403);
+  } finally { await h.close(); }
+});
+
+test("AW-09 reading is not copying: the library permission", async () => {
+  const h = await start();
+  try {
+    await putLibrary(h); const t = await makeToken(h, "Reader", { scopes: ["read", "write"] });
+    assert.equal((await h.api("GET", "/v1/tasks", { token: t.token })).status, 200);
+    for (const [M, p, body] of [["GET", "/v1/data"], ["HEAD", "/v1/data"], ["PUT", "/v1/data", snap("x", {})], ["POST", "/v1/delta", { node: "n1", vector: {} }]]) assert.equal((await h.api(M, p, { token: t.token, body })).status, 403, M + p);
+    const c = await makeToken(h, "Copier"); assert.equal((await h.api("GET", "/v1/data", { token: c.token })).status, 200);
+  } finally { await h.close(); }
+});
+
+test("AW-10 new secrets expire unless their maker says otherwise", async () => {
+  const at = Date.parse("2027-01-05T10:00:00Z"); const h = await start({}, { clock: () => new Date(at) });
+  try {
+    for (const [p, base] of [["/v1/api-tokens", { label: "x", scopes: ["read"] }], ["/v1/mcp-keys", { name: "x" }]]) {
+      const exp = async more => (await h.api("POST", p, { body: Object.assign({}, base, more) })).json.expiresAt;
+      assert.equal(await exp({}), new Date(at + 90 * 864e5).toISOString()); assert.equal(await exp({ expiresInDays: null }), null); assert.equal(await exp({ expiresInDays: 7 }), new Date(at + 7 * 864e5).toISOString());
+    }
+  } finally { await h.close(); }
+});
+
+test("AW-11 cut everything off", async () => {
+  const calls = []; const hook = require("node:http").createServer((q, s) => { calls.push(q.url); q.resume(); s.end("ok"); }); await new Promise(r => hook.listen(0, "127.0.0.1", r));
+  const h = await start({ TRELLIS_SYNC_HOOK_ALLOW_HOSTS: "127.0.0.1" });
+  try {
+    await putLibrary(h); const dev = async (c, name) => { const credential = "tdv_" + c.repeat(43); const r = await h.api("POST", "/v1/devices", { body: { id: c.repeat(22), credential, name, platform: "test" } }); assert.equal(r.status, 201, r.text); return credential; };
+    const mine = await dev("A", "Laptop"), other = await dev("Q", "Old phone");
+    const t = await makeToken(h), cap = (await h.api("POST", "/v1/capture-tokens", { body: { label: "Phone" } })).json, key = (await h.api("POST", "/v1/mcp-keys", { body: { name: "A" } })).json;
+    const cal = new URL((await h.api("POST", "/v1/calendar-feed", { body: {} })).json.calendar.url).pathname;
+    const set = await h.api("PUT", "/v1/hooks", { body: { outgoing: [{ url: `http://127.0.0.1:${hook.address().port}/h`, events: ["task.created"] }] } }); assert.ok(set.status < 300, set.text);
+    await h.api("POST", "/v1/tasks", { token: mine, body: { title: "one" } }); await h.api("POST", "/v1/tasks", { token: mine, body: { title: "two" } }); for (let i = 0; i < 200 && calls.length < 2; i++) await new Promise(r => setTimeout(r, 10)); const before = calls.length; assert.equal(before, 2, "the webhook works");
+    assert.equal((await h.api("POST", "/v1/access/cut-off", { token: t.token, body: {} })).status, 403);
+    const r = await h.api("POST", "/v1/access/cut-off", { token: mine, body: { devices: true } });
+    assert.equal(r.status, 200, r.text); assert.deepEqual(r.json.revoked, { api: 1, mcpkey: 1, calendar: 1, capture: 1 }); assert.equal(r.json.devices, 1);
+    for (const token of [t.token, cap.token, other]) assert.equal((await h.api("GET", "/v1/tasks", { token })).status, 401);
+    assert.equal((await h.api("GET", cal, { token: null })).status, 404); assert.equal((await h.api("POST", "/mcp", { token: key.token, body: {} })).status, 401);
+    assert.equal((await h.api("GET", "/v1/data", { token: mine })).status, 200); assert.equal((await h.api("POST", "/v1/tasks", { token: mine, body: { title: "three" } })).status, 201);
+    await h.app.pushHooks.tick(); assert.equal(calls.length, before, "nothing sent out");
+    const a = (await h.api("GET", "/v1/access", { token: mine })).json; assert.deepEqual([a.secrets.length, a.outgoingPaused], [0, true]);
+    assert.equal((await notices(h, 1, "secret-cut"))[0].byName, "Laptop");
+    assert.equal((await h.api("POST", "/v1/access/outgoing", { token: mine, body: {} })).status, 200); await h.app.pushHooks.tick(); assert.ok(calls.length > before, "sent again");
+  } finally { await h.close(); await new Promise(r => hook.close(r)); }
 });

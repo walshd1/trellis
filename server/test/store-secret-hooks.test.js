@@ -54,7 +54,7 @@ test("SHK-04 the app's chain: a secret made through a phrase sign-in is tagged, 
   try {
     const hooks = h.app.store.secretHooks;
     assert.strictEqual(hooks.options.length, 1, "one option hook: the recovery / device / library tags");
-    assert.strictEqual(hooks.created.length, 1, "one created hook without a brokered cluster: the audit line");
+    assert.strictEqual(hooks.created.length, 2, "without a brokered cluster: the audit line, then the owner's notice (src/access-watch.js)");
     assert.strictEqual(hooks.revoked.length, 1, "one revoked hook: the audit line");
     const { entry } = await requestContext.run({ viaRecovery: NS, viaDevice: NS + ":dev1" }, () => h.app.store.createSecret(NS, "api", { label: "via words" }));
     assert.strictEqual(entry.viaRecovery, NS); assert.strictEqual(entry.viaDevice, NS + ":dev1");

@@ -207,6 +207,7 @@ function buildSignIn({ config, opts, ctx }) {
   const devices = createDevices({ store, config, clock, audit, eventStream, pushHooks, logger, nsSet, authFails, adminEnrolled: () => !!ctx.admin && ctx.admin.enrolled(), untied }); // src/devices.js
   const accessWatch = createAccessWatch({ store, config, clock, audit, logger, tell: (ns, ev) => devices.activity(ns, ev) });
   accessWatch.watch();
+  config.outPaused = accessWatch.paused; // after "Cut everything off": src/ns-jobs.js, src/push-hooks.js
   const requests = createLimiter(config.rateWindowMs, config.rateMax, nowMs);
   const perToken = createLimiter(config.rateWindowMs, config.tokenRateMax == null ? 1200 : config.tokenRateMax, nowMs);
   const convertRate = createLimiter(config.convertRateWindowMs || 60000, config.convertRateMax == null ? 10 : config.convertRateMax, nowMs); // per token, POST /v1/convert

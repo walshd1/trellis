@@ -165,6 +165,8 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
   function secretSentence(ev) {
     const n = ev.name ? `"${ev.name}"` : ev.secret === "library" ? "the library's own key" : "an access secret", from = ev.net ? ` from ${ev.net}` : "";
     if (ev.kind === "secret-made") return `New access to your library was created: ${n}${ev.byName ? " by " + ev.byName : ""}.`;
+    if (ev.kind === "secret-paused") return `Access ${n} was paused after reading ${ev.mb} MB in an hour. Was this you? Open Settings, Sync, Access to resume or revoke it.`;
+    if (ev.kind === "secret-cut") return `All outside access to your library was cut off${ev.byName ? " by " + ev.byName : ""}.`;
     if (ev.kind === "secret-net") return `Access ${n} was used from a new network (${ev.net}).`;
     if (ev.kind === "secret-copy") return `A full copy of your library was taken with ${n}${from}.`;
     return `Access ${n} read far more than usual (${ev.mb} MB in an hour)${from}.`;
@@ -673,7 +675,7 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     pairs.set(r.id, { id: r.id, secretHash: r.secretHash, code: r.code, createdAt: Number(r.createdAt) || now(), expiresAt: Number(r.expiresAt), state: "open", pubN: r.pubN, name: clean(r.name, 80) || "New device", platform: clean(r.platform, 40), prev: clean(r.prev, 80) || null, ik: String(r.ik || "").slice(0, 64), secretFails: 0, ns: null, approver: null, pubA: null, commit: null, nonceA: null, nonceN: null, box: null });
     return true;
   }
-  return { auth, route, publicRoute, activity, throttledAnswer, retired, settings, coarseIp, rotateSetupKey, listAll, removeByAdmin, removeFor, removeAllFor, register, setMaxFor: fn => { maxFor = typeof fn === "function" ? fn : null; }, entries, commitOf, addedByWords, removeAddedByWords, exportSetup, importSetup, dropSetup, exportPair, importPair, limits: L, _pairs: pairs, _locks: locks, _limiters: { pairRate, readdRate, pollRate, stepRate, claimRate, claimFails, libHourly } };
+  return { auth, route, publicRoute, activity, actorName, throttledAnswer, retired, settings, coarseIp, rotateSetupKey, listAll, removeByAdmin, removeFor, removeAllFor, register, setMaxFor: fn => { maxFor = typeof fn === "function" ? fn : null; }, entries, commitOf, addedByWords, removeAddedByWords, exportSetup, importSetup, dropSetup, exportPair, importPair, limits: L, _pairs: pairs, _locks: locks, _limiters: { pairRate, readdRate, pollRate, stepRate, claimRate, claimFails, libHourly } };
 }
 
 module.exports = { createDevices, deviceRoutes, pairLimits, commitOf, coarseIp, ID_RE, CRED_RE, proofKeyOf };

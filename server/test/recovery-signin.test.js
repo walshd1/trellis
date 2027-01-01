@@ -48,7 +48,7 @@ describe("recovery-phrase sign-in (/v1/recovery)", () => {
   });
 
   test("RS-02 who may manage it", async () => {
-    const api = await h.api("POST", "/v1/api-tokens", { body: { label: "rw", scopes: ["read", "write"] } });
+    const api = await h.api("POST", "/v1/api-tokens", { body: { label: "rw", scopes: ["read", "write", "library"] } });
     assert.equal((await h.api("PUT", "/v1/recovery", { token: api.json.token, body: { token: tok() } })).status, 403, "API tokens can't");
     assert.equal((await h.api("GET", "/v1/recovery", { token: api.json.token })).status, 403);
     const t = tok(); assert.equal((await h.api("PUT", "/v1/recovery", { body: { token: t } })).status, 201);
@@ -82,20 +82,20 @@ describe("recovery-phrase sign-in (/v1/recovery)", () => {
     await h.api("DELETE", "/v1/recovery");
     const t = tok(); assert.equal((await h.api("PUT", "/v1/recovery", { body: { token: t } })).status, 201);
     // what the phrase-signed device makes while signed in: an API token, a capture token
-    const api = await h.api("POST", "/v1/api-tokens", { token: t, body: { label: "kept?", scopes: ["read"] } }); assert.equal(api.status, 201);
+    const api = await h.api("POST", "/v1/api-tokens", { token: t, body: { label: "kept?", scopes: ["read", "library"] } }); assert.equal(api.status, 201);
     const cap = await h.api("POST", "/v1/capture-tokens", { token: t, body: { label: "kept?" } }); assert.equal(cap.status, 201);
-    const mine = await h.api("POST", "/v1/api-tokens", { body: { label: "the owner's", scopes: ["read"] } }); assert.equal(mine.status, 201);
+    const mine = await h.api("POST", "/v1/api-tokens", { body: { label: "the owner's", scopes: ["read", "library"] } }); assert.equal(mine.status, 201);
     assert.equal((await h.api("GET", "/v1/data", { token: api.json.token })).status, 200);
     const ctl = new AbortController(); const ev = await fetch(h.base + "/v1/events", { headers: { Authorization: "Bearer " + t }, signal: ctl.signal });
     assert.equal(ev.status, 200, "an event stream opened with the sign-in token"); const rd = ev.body.getReader(); await rd.read();
     const d = await h.api("DELETE", "/v1/recovery"); assert.equal(d.status, 200); assert.equal(d.json.removed, 1); assert.equal(d.json.dropped, 2, "the API and capture tokens made through it go too");
-    const routes = [["GET", "/v1/data"], ["PUT", "/v1/data", snap("dev-x", {})], ["GET", "/v1/tasks"], ["POST", "/v1/tasks", { title: "x" }], ["GET", "/v1/recovery"], ["PUT", "/v1/recovery", { token: tok() }], ["DELETE", "/v1/recovery"], ["GET", "/v1/events"], ["GET", "/v1/api-tokens"], ["POST", "/v1/api-tokens", { label: "x", scopes: ["read"] }]];
+    const routes = [["GET", "/v1/data"], ["PUT", "/v1/data", snap("dev-x", {})], ["GET", "/v1/tasks"], ["POST", "/v1/tasks", { title: "x" }], ["GET", "/v1/recovery"], ["PUT", "/v1/recovery", { token: tok() }], ["DELETE", "/v1/recovery"], ["GET", "/v1/events"], ["GET", "/v1/api-tokens"], ["POST", "/v1/api-tokens", { label: "x", scopes: ["read", "library"] }]];
     for (const [M, p, body] of routes) assert.equal((await h.api(M, p, { token: t, body })).status, 401, `${M} ${p} after revoke`);
     assert.equal((await fetch(h.base + "/dav/", { method: "PROPFIND", headers: { Authorization: "Bearer " + t, Depth: "0" } })).status, 401, "CalDAV too");
     assert.equal((await h.api("GET", "/v1/data", { token: api.json.token })).status, 401, "the API token it made");
     assert.equal((await h.api("POST", "/v1/capture", { token: cap.json.token, body: { title: "x" } })).status, 401, "the capture token it made");
     assert.equal((await h.api("GET", "/v1/data", { token: mine.json.token })).status, 200, "the owner's own API token stays");
-    const end = await Promise.race([rd.read().then(r => (r.done ? "ended" : "data")).catch(() => "ended"), new Promise(r => setTimeout(() => r("open"), 2000))]);
+    const end = await Promise.race([(async () => { for (;;) { const r = await rd.read().catch(() => ({ done: true })); if (r.done) return "ended"; } })(), new Promise(r => setTimeout(() => r("open"), 2000))]);
     assert.equal(end, "ended", "its open event stream is closed"); ctl.abort();
   });
 
@@ -110,7 +110,7 @@ describe("recovery-phrase sign-in (/v1/recovery)", () => {
 
   test("RS-07 replacing the token (a changed phrase): the old one gets 401, the new one works, what the old made goes", async () => {
     const t1 = tok(); assert.equal((await h.api("PUT", "/v1/recovery", { body: { token: t1 } })).status, 201);
-    const api = await h.api("POST", "/v1/api-tokens", { token: t1, body: { label: "old", scopes: ["read"] } }); assert.equal(api.status, 201);
+    const api = await h.api("POST", "/v1/api-tokens", { token: t1, body: { label: "old", scopes: ["read", "library"] } }); assert.equal(api.status, 201);
     const t2 = tok(); const r = await h.api("PUT", "/v1/recovery", { body: { token: t2 } });
     assert.equal(r.status, 201); assert.equal(r.json.replaced, true); assert.equal(r.json.dropped, 1);
     for (const p of ["/v1/data", "/v1/recovery", "/v1/tasks"]) assert.equal((await h.api("GET", p, { token: t1 })).status, 401, "old token " + p);

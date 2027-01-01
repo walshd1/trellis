@@ -103,7 +103,7 @@ function createNodeMetrics(o) {
   const skewWarn = reg.counter("trellis_sync_clock_skew_warnings_total", "Sync uploads answered with a clock-skew warning (the device clock is more than 5 minutes off, or future-dated records were clamped).");
   const hookOut = reg.counter("trellis_webhook_deliveries_total", "Outgoing webhook delivery attempts by outcome: ok, retry (will try again), gave_up (dropped after the last retry: dead letters), overflow (dropped unsent, queue full).", { labels: { outcome: HOOK_OUTCOMES }, maxSeries: HOOK_OUTCOMES.length });
   const hookQueue = reg.gauge("trellis_webhook_queue_depth", "Outgoing webhook deliveries waiting (first attempts and retries), summed over libraries at the last scheduler run.");
-  const accessNotices = reg.counter("trellis_access_notices_total", "Notices about access secrets, by kind: made, new network, full copy, far more read than usual.", { labels: { kind: ["secret-made", "secret-net", "secret-copy", "secret-heavy"] }, maxSeries: 4 });
+  const accessNotices = reg.counter("trellis_access_notices_total", "Notices about access secrets, by kind: made, new network, full copy, far more read than usual, paused, everything cut off.", { labels: { kind: ["made", "net", "copy", "heavy", "paused", "cut"] }, maxSeries: 6 });
   const auditOk = reg.gauge("trellis_audit_chain_ok", "1 when the audit log's hash chain verified at the last check, 0 when it is broken.");
   const auditAt = reg.gauge("trellis_audit_chain_last_verify_timestamp_seconds", "Time of the last audit chain check.");
   const auditWriteFail = reg.counter("trellis_audit_write_failures_total", "Audit records this process could not write to the audit log (the request went on; an error line names the code and place).");
@@ -253,7 +253,7 @@ function createNodeMetrics(o) {
     auditChainGauges();
     if (!app) return;
     appGauges();
-    if (app.accessWatch) for (const [kind, n] of Object.entries(app.accessWatch.stats())) accessNotices.set({ kind }, n);
+    if (app.accessWatch) for (const [kind, n] of Object.entries(app.accessWatch.stats())) accessNotices.set({ kind: kind.slice(7) }, n);
     if (app.ha) await haGauges(app.ha);
   });
 

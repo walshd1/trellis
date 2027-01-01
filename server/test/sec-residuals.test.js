@@ -196,7 +196,7 @@ describe("SRV-OUTBOUND-05 mail goes only to an address its owner confirmed", () 
 
 describe("SRV-AUTH-03 tokens tied to no device: listed, revocable, legacy ones bounded when the operator asks", () => {
   const newDev = () => ({ id: crypto.randomBytes(16).toString("base64url"), credential: "tdv_" + crypto.randomBytes(32).toString("base64url"), name: "Laptop", platform: "test" });
-  const apiTok = (h, token, label) => h.api("POST", "/v1/api-tokens", { token, body: { label, scopes: ["read"] } });
+  const apiTok = (h, token, label) => h.api("POST", "/v1/api-tokens", { token, body: { label, scopes: ["read", "library"], expiresInDays: null } });
   test("SRV-AUTH-03 Settings lists untied tokens; removing a device can revoke them too; a device's own tokens stay tied to it", async () => {
     const h = await startApp({ TRELLIS_SYNC_WEB_DIR: "off" });
     try {

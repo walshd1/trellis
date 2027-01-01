@@ -147,6 +147,9 @@ function limitsConfig(env) {
     // the reading ledger (src/access-watch.js): a secret that reads more than this in an hour, and far more than it usually
     // does, gives a notice; in MB, 0 = off
     readNoticeBytes: int(env.TRELLIS_SYNC_READ_NOTICE_MB, 10) * 1024 * 1024,
+    // what a secret may read in an hour before it is paused (at least; ten times its busiest hour if that is more), in MB, 0 =
+    // off; and how long a new API token or MCP secret lasts when its maker does not say, in days, 0 = for good
+    readBudgetBytes: int(env.TRELLIS_SYNC_READ_BUDGET_MB, 100) * 1024 * 1024, tokenDays: int(env.TRELLIS_SYNC_TOKEN_DAYS, 90),
     // devices (src/devices.js, package j-devices): pairing requests per IP and wrong pairing codes per library in each rate window,
     // how long a pairing request lasts, devices per library
     pairRateMax: int(env.TRELLIS_SYNC_PAIR_RATE_MAX, 10), pairClaimFailMax: int(env.TRELLIS_SYNC_PAIR_CLAIM_FAIL_MAX, 10),

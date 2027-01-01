@@ -1,6 +1,7 @@
 "use strict";
 /**
- * Who reads a library, and how much: the reading ledger and the notices made from it (docs/ASSUMED-BREACH.md stage 1;
+ * Who reads a library, how much, and how to stop it: the reading ledger, the notices made from it, the reading budget and
+ * "Cut everything off" (docs/ASSUMED-BREACH.md stages 1 to 3;
  * docs/SECURITY-MODEL.md "Assumed breach"). A stolen secret looks like the program it was made for, so the owner is told when
  * one is made, turns up on a network it never used, takes the whole library, or reads far more than it usually does.
  *
@@ -22,14 +23,23 @@
  * At most TELL_MAX an hour for a library, so that a thief cannot flush the log with them; the audit log has them all.
  * Devices are counted but give no notice of their own: a phone changes networks all day, and a new device has one already.
  *
- * API: createAccessWatch({store, config, clock, audit, logger, tell}) → {watch(), noteLibrary(auth), done(context, bytes,
- * status), list(ns), stop(), stats()}; noteFullCopy() marks the request being handled. Loaded by: src/compose.js.
+ * The budget: a reading secret that reads more in an hour than its limit (readLimit in its entry, in bytes; else the larger of
+ * config.readBudgetBytes and ten times its busiest hour; 0 = none) is paused: pausedAt in its entry, and watch() then refuses
+ * it with 403 secret_paused, until the owner resumes or revokes it. Resuming doubles what it may read, so that a program that
+ * does read much asks once. Devices and the library's own key are never paused: nothing stops the owner's devices.
+ *
+ * cutOff() revokes every secret of KINDS, and pauses what the server sends out for the library (paused(ns), kept as out in
+ * the ledger file: src/ns-jobs.js skips the library's integrations, src/push-hooks.js its webhooks) until resumeOut().
+ *
+ * API: createAccessWatch({store, config, clock, audit, logger, tell}) → {watch(), noteLibrary(context, auth), done(context,
+ * bytes, status), list(ns), act(ns, kind, id, action), cutOff(ns, by), paused(ns), resumeOut(ns), stop(), stats()}; noteFullCopy() marks the request being handled. Loaded by: src/compose.js.
  * Tests: server/test/access-watch.test.js.
  */
 const fsp = require("node:fs/promises");
 const path = require("node:path");
 const { requestContext, coarseIp, safeJsonParse } = require("./security");
 const { atomicWrite } = require("./store");
+const { HttpError } = require("./http-util");
 
 const FILE = "access.json";
 const READERS = new Set(["api", "mcp", "mcpkey", "calendar", "broker", "connect"]); // they can read the library
@@ -57,7 +67,7 @@ function createAccessWatch({ store, config, clock = () => new Date(), audit = ()
   const libs = new Map(); // ns → {doc, timer}; loaded on first use
   const hours = new Map(); // ns + secret → {h, b}: this hour's bytes
   const told = new Map(); // ns → {h, n}: this hour's notices
-  const counts = { "secret-made": 0, "secret-net": 0, "secret-copy": 0, "secret-heavy": 0 };
+  const counts = { "secret-made": 0, "secret-net": 0, "secret-copy": 0, "secret-heavy": 0, "secret-paused": 0, "secret-cut": 0 };
   const fileOf = ns => path.join(store.nsDir(ns), FILE);
   const warn = (what, err) => { if (logger) logger.warn(what, { err: String((err && err.code) || err) }); };
 
@@ -113,6 +123,17 @@ function createAccessWatch({ store, config, clock = () => new Date(), audit = ()
     if (config.readNoticeBytes > 0 && hour.b > Math.max(config.readNoticeBytes, 5 * usual)) once("secret-heavy", { net, mb: Math.round(hour.b / 1048576) });
     return out;
   }
+  /** What a secret may read in an hour, in bytes (0: no limit). limit: its own (readLimit), or undefined. */
+  function budgetOf(limit, usual) { return limit !== undefined ? limit : config.readBudgetBytes > 0 ? Math.max(config.readBudgetBytes, 10 * usual) : 0; }
+  /** Pause the secret of a when this hour's reading passed its budget. */
+  async function enforce(a, rec) {
+    if (!READERS.has(a.kind)) return;
+    const hour = hours.get(a.ns + " " + keyOf(a)), limit = budgetOf(a.limit, usualHour(rec, dayOf(now())));
+    if (!limit || !hour || hour.b <= limit || hour.paused) return;
+    hour.paused = true;
+    await store.updateSecret(a.ns, a.kind, a.id, { pausedAt: new Date(now()).toISOString() });
+    await notice(a, "secret-paused", { mb: Math.round(hour.b / 1048576) });
+  }
   /** Count an answered request (src/app.js, when its response closed). c: its context; bytes: what was sent. Never throws. */
   async function done(c, bytes, status) {
     const a = c && c.access; if (!a || status >= 400) return;
@@ -121,6 +142,7 @@ function createAccessWatch({ store, config, clock = () => new Date(), audit = ()
       const rec = Object.hasOwn(doc.s, k) ? doc.s[k] : (doc.s[k] = { nets: {}, days: {}, told: {} });
       const out = count(rec, a, { bytes, net: coarseIp(c.ip), full: !!c.fullCopy });
       saveSoon(a.ns);
+      await enforce(a, rec);
       for (const [kind, more] of out) await notice(a, kind, more);
     } catch (err) { warn("access not counted", err); }
   }
@@ -128,8 +150,9 @@ function createAccessWatch({ store, config, clock = () => new Date(), audit = ()
   /** Note on the request which stored secret it presented; told of each new secret that opens the library from outside. */
   function watch() {
     store.secretFilter(e => {
+      if (e.pausedAt) throw new HttpError(403, "this secret is paused: its owner can resume it in Trellis (Settings, Sync, Access)", { code: "secret_paused" });
       const c = requestContext.getStore(); if (!c) return e;
-      if (KINDS.includes(e.kind) || e.kind === "device") c.access = { ns: e.ns, kind: e.kind, id: e.id, label: e.label || null };
+      if (KINDS.includes(e.kind) || e.kind === "device") c.access = { ns: e.ns, kind: e.kind, id: e.id, label: e.label || null, limit: e.readLimit };
       else if (LIBRARY.has(e.kind)) c.access = { ns: e.ns, kind: "library", id: e.kind, label: null };
       return e;
     });
@@ -151,12 +174,37 @@ function createAccessWatch({ store, config, clock = () => new Date(), audit = ()
     return KINDS.flatMap(kind => store.secretsOf(ns, kind).map(([, e]) => {
       const rec = Object.hasOwn(doc.s, kind + ":" + e.id) ? doc.s[kind + ":" + e.id] : { nets: {}, days: {} };
       const days = Object.entries(rec.days), sum = k => days.reduce((t, [, d]) => t + (d[k] || 0), 0);
-      return { kind, id: e.id, name: e.label || null, createdAt: e.createdAt, expiresAt: e.expiresAt || null, reads: READERS.has(kind), last: days.map(([d]) => d).sort().pop() || null, n: sum("n"), b: sum("b"), f: sum("f"), nets: Object.keys(rec.nets).length };
+      return { kind, id: e.id, name: e.label || null, createdAt: e.createdAt, expiresAt: e.expiresAt || null, pausedAt: e.pausedAt || null, reads: READERS.has(kind), last: days.map(([d]) => d).sort().pop() || null, n: sum("n"), b: sum("b"), f: sum("f"), nets: Object.keys(rec.nets).length };
     })).sort((x, y) => String(y.createdAt).localeCompare(String(x.createdAt)));
   }
+  /** Pause, resume or revoke one secret of ns → true, or false when there is none. Resuming allows it twice what it read in
+   * the hour that paused it, if that is more than it may read now. */
+  async function act(ns, kind, id, action) {
+    await store.loadSecrets();
+    const hit = KINDS.includes(kind) && store.secretsOf(ns, kind).find(([, e]) => e.id === id); if (!hit) return false;
+    if (action === "revoke") return (await store.revokeSecret(ns, kind, id)) > 0;
+    if (action === "pause") return !!(await store.updateSecret(ns, kind, id, { pausedAt: new Date(now()).toISOString() }));
+    const doc = await load(ns), rec = Object.hasOwn(doc.s, kind + ":" + id) ? doc.s[kind + ":" + id] : { days: {} }, hk = ns + " " + kind + ":" + id;
+    const peak = Math.max(0, ...Object.values(rec.days).map(d => d.p || 0)), limit = budgetOf(hit[1].readLimit, usualHour(rec, dayOf(now())));
+    hours.delete(hk);
+    return !!(await store.updateSecret(ns, kind, id, Object.assign({ pausedAt: null }, limit && 2 * peak > limit ? { readLimit: 2 * peak } : {})));
+  }
+  /** Revoke every secret of ns that opens the library from outside, and stop what the server sends out for it → {revoked:
+   * {<kind>: n}}. by: who asked ({by, byName} of a notice). */
+  async function cutOff(ns, by = {}) {
+    const revoked = {};
+    for (const kind of KINDS) { const n = await store.revokeSecret(ns, kind); if (n) revoked[kind] = n; }
+    (await load(ns)).out = new Date(now()).toISOString(); await save(ns);
+    await notice({ ns, kind: "library", id: "all", label: null }, "secret-cut", by);
+    return { revoked };
+  }
+  /** Whether what the server sends out for ns is stopped. */
+  const paused = async ns => !!(await load(ns)).out;
+  /** Let the server send out for ns again. */
+  async function resumeOut(ns) { delete (await load(ns)).out; await save(ns); }
   /** Write what is not written yet (the server is closing). */
   function stop() { return Promise.all([...libs].filter(([, l]) => l.timer).map(([ns]) => save(ns))); }
-  return { watch, noteLibrary, done, list, stop, stats: () => Object.assign({}, counts) };
+  return { watch, noteLibrary, done, list, act, cutOff, paused, resumeOut, stop, stats: () => Object.assign({}, counts) };
 }
 
 module.exports = { createAccessWatch, noteFullCopy, READERS, WRITERS, KINDS };
