@@ -16,6 +16,8 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
+use crate::LockExt;
+
 /// A keychain service of its own, neither starting nor ending with KEYCHAIN_SERVICE (secret_get reads any name in that one).
 const HELD_SERVICE: &str = "app.trellis.held";
 /// Each held secret and the forms it may be sent in.
@@ -142,7 +144,7 @@ pub(crate) async fn header(app: &AppHandle, url: &str, s: &SecretUse) -> Result<
 /// Native dialog: may the secret key, saved for from, be used with to?
 async fn allowed(app: &AppHandle, key: &str, from: &str, to: &str) -> Result<bool, String> {
     let mark = format!("{} {to}", key.to_ascii_lowercase());
-    if DENIED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|d| d.contains(&mark)) {
+    if DENIED.locked().as_ref().is_some_and(|d| d.contains(&mark)) {
         return Ok(false);
     }
     let what = if key.to_ascii_lowercase().ends_with("webdav-pass") {
@@ -169,7 +171,7 @@ async fn allowed(app: &AppHandle, key: &str, from: &str, to: &str) -> Result<boo
     .await
     .map_err(|e| e.to_string())?;
     if !ok {
-        DENIED.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashSet::new).insert(mark);
+        DENIED.locked().get_or_insert_with(HashSet::new).insert(mark);
     }
     Ok(ok)
 }
