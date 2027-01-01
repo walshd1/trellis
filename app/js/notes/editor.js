@@ -175,34 +175,50 @@
 
   /* ---------- keyboard ---------- */
   const mod = e => (e.ctrlKey || e.metaKey) && !e.altKey;
+  /** Ctrl+Alt+digit: turn the block into DIGIT_TURN's kind; a callout stays one. */
+  function turnByDigit(st, digit) {
+    const k = DIGIT_TURN[digit]; if (k !== "callout") { turnInto(st, k); return; }
+    const b = curBlock(st); if (!(b && b.classList && b.classList.contains("afe-callout"))) turnInto(st, "callout");
+  }
+  /** Ctrl (or Cmd) shortcuts by key, "shift+" before it with Shift held. */
+  const SHORTCUTS = {
+    __proto__: null,
+    z: st => undo(st, false), "shift+z": st => undo(st, true), y: st => undo(st, true), "shift+y": st => undo(st, true),
+    b: st => exec(st, "bold"), i: st => exec(st, "italic"), u: st => exec(st, "underline"), "shift+s": st => exec(st, "strikeThrough"),
+    e: toggleCode, "shift+h": st => applyColor(st, "bg", "yellow"), k: st => openLink(st), f: st => openFind(st, false), h: st => openFind(st, true),
+  };
+  /** What a key with modifiers does to the editor: a shortcut, Alt+Shift+arrows move the block, Ctrl+Alt+digit turns it; null: nothing. */
+  function shortcutOf(e, k) {
+    if (mod(e)) return SHORTCUTS[(e.shiftKey ? "shift+" : "") + k];
+    if (!e.altKey) return null;
+    if (e.shiftKey) return e.key === "ArrowUp" || e.key === "ArrowDown" ? st => moveBlock(st, curBlock(st), e.key === "ArrowUp" ? -1 : 1) : null;
+    return (e.ctrlKey || e.metaKey) && /^[0-9]$/.test(e.key) ? st => turnByDigit(st, +e.key) : null;
+  }
+  /** Ctrl+Home / Ctrl+End in an editor nested in another (a synced embed edited in place): the browser would go to the start
+   *  or end of the outer editor and the next typing into the host page (round-3 audit fix, FULL-AFFINE B4). */
+  const isNestedEdge = (st, e, k) => mod(e) && !e.shiftKey && (k === "end" || k === "home") && st.ed.parentNode && edOf(st.ed.parentNode);
+  /** Whether a registered key hook (AFE.registerKey) handled the key. */
+  function hookTook(st, e) {
+    for (const f of KEY_HOOKS) { try { if (f(st, e)) return true; } catch (x) { console.error(x); } }
+    return false;
+  }
+  /** Tab, Enter, Backspace and Escape. */
+  function onEditKey(st, e, stop) {
+    if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.defaultPrevented) { e.stopPropagation(); return; } // table cells: js/notes/editor-tables.js (pages) and js/tasks/rich-notes.js (task notes) move between cells
+      stop(); tab(st, e.shiftKey);
+    } else if (e.key === "Escape") { if (hideFloat(st)) stop(); } else if (e.isComposing) return;
+    else if (e.key === "Enter") { if (enter(st, e)) stop(); } else if (e.key === "Backspace") { if (backspace(st)) stop(); }
+  }
   /** The editor's keydown handler: menus, find, block selection, formatting shortcuts, Enter / Backspace / Tab, turn-into and markdown shortcuts. */
   function onKey(st, e) {
     if (st.opts.readOnly) return;
     const k = (e.key || "").toLowerCase();
-    // an editor nested in another (a synced embed edited in place): the browser's Ctrl+Home / Ctrl+End would go to the start
-    // or end of the outer editor and the next typing into the host page (round-3 audit fix, FULL-AFFINE B4)
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (k === "end" || k === "home") && st.ed.parentNode && edOf(st.ed.parentNode)) { e.preventDefault(); placeCaret(st.ed, k === "end"); return; }
+    if (isNestedEdge(st, e, k)) { e.preventDefault(); placeCaret(st.ed, k === "end"); return; }
     if (st.menu && menuKey(st, e)) return;
-    for (const f of KEY_HOOKS) { try { if (f(st, e)) return; } catch (x) { console.error(x); } }
-    const stop = () => { e.preventDefault(); e.stopPropagation(); };
-    if (mod(e) && k === "z") { stop(); undo(st, e.shiftKey); return; }
-    if (mod(e) && k === "y") { stop(); undo(st, true); return; }
-    if (mod(e) && !e.shiftKey && k === "u") { stop(); exec(st, "underline"); return; }
-    if (mod(e) && !e.shiftKey && k === "e") { stop(); toggleCode(st); return; }
-    if (mod(e) && e.shiftKey && k === "s") { stop(); exec(st, "strikeThrough"); return; }
-    if (mod(e) && e.shiftKey && k === "h") { stop(); applyColor(st, "bg", "yellow"); return; }
-    if (mod(e) && !e.shiftKey && k === "k") { stop(); openLink(st); return; }
-    if (mod(e) && !e.shiftKey && (k === "f" || k === "h")) { stop(); openFind(st, k === "h"); return; }
-    if (mod(e) && !e.shiftKey && (k === "b" || k === "i")) { stop(); exec(st, k === "b" ? "bold" : "italic"); return; }
-    if (e.altKey && e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) { stop(); moveBlock(st, curBlock(st), e.key === "ArrowUp" ? -1 : 1); return; }
-    if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && /^[0-9]$/.test(e.key)) { stop(); const k = DIGIT_TURN[+e.key]; if (k === "callout") { const b = curBlock(st); if (b && b.classList && b.classList.contains("afe-callout")) return; turnInto(st, "callout"); } else turnInto(st, k); return; }
-    if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      if (e.defaultPrevented) { e.stopPropagation(); return; } // table cells: js/notes/editor-tables.js (pages) and js/tasks/rich-notes.js (task notes) move between cells
-      stop(); tab(st, e.shiftKey); return;
-    }
-    if (e.key === "Enter" && !e.isComposing) { if (enter(st, e)) stop(); return; }
-    if (e.key === "Backspace" && !e.isComposing) { if (backspace(st)) stop(); return; }
-    if (e.key === "Escape") { if (hideFloat(st)) stop(); }
+    if (hookTook(st, e)) return;
+    const stop = () => { e.preventDefault(); e.stopPropagation(); }, run = shortcutOf(e, k);
+    if (run) { stop(); run(st); } else onEditKey(st, e, stop);
   }
   function exec(st, cmd) { st.ed.focus(); document.execCommand(cmd); commit(st, true); }
   /** Toggle inline code on the selection (or unwrap the code it is in). */
