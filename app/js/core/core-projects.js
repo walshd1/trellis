@@ -77,13 +77,14 @@ function duplicateProjectBase(pid) {
   toast(tx("toast.projectDuplicated", { name: p.name }));
   return p;
 }
-/** Delete project → trash. `withTasks`: Vikunja (tasks go to trash) vs Mindwtr (tasks detached, kept). */
+/** Delete project → trash. `withTasks`: Vikunja (tasks go to trash) vs Mindwtr (tasks detached, kept). "here": to Trash in
+ * Trellis only; their copies in other services stay (link.keep = the project, read by google-tasks.js and sources.js). */
 function trashProject(pid, withTasks) {
   const ids = [pid, ...projectDescendants(pid)]; const now = Date.now();
   const touched = [];
   ids.forEach(id => { const p = S.projects[id]; p.deletedAt = now; p.trashedWith = pid; saveProject(p); });
   all().filter(t => ids.includes(t.projectId)).forEach(t => {
-    if (withTasks) { t.deletedAt = now; t.trashedWith = pid; } else { t.prevProjectId = t.projectId; t.projectId = null; t.sectionId = null; t.buckets = {}; }
+    if (withTasks) { t.deletedAt = now; t.trashedWith = pid; if (withTasks === "here") [t.ext, t.gxTasks].forEach(x => { if (x) x.keep = pid; }); } else { t.prevProjectId = t.projectId; t.projectId = null; t.sectionId = null; t.buckets = {}; }
     touched.push(t.id); saveTask(t); remindersChanged(t);
   });
   toast(tx("toast.projectTrashed", { name: S.projects[pid].name }), () => restoreProject(pid));

@@ -8284,5 +8284,6 @@
     "plc.errCoords": "Enter a latitude from -90 to 90 and a longitude from -180 to 180, for example 48.8584, 2.2945.",
     "plc.errRadius": "Choose a radius from {min} to {max} metres.",
     "plc.saved": "Place saved for #{tag}",
-    "plc.removed": "Place removed from #{tag}"
+    "plc.removed": "Place removed from #{tag}",
+    "w13b.farWarn": "Also in {names}: {count, plural, one {# task} other {# tasks}}. Moving tasks to Trash deletes them there too, unless you leave them there."
 });
