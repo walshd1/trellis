@@ -34,6 +34,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   the audit log's newest hash can be sent elsewhere, so that a rewritten log shows (`TRELLIS_SYNC_AUDIT_HEAD_URL`).
 
 ### Fixed
+- Text the sync server sends without naming its type is now labelled plain text, so a browser never reads it as a web page.
+  Test HEC-05.
+- A published page drops a comment that ends in `--!>`, as browsers do. A long text in a dialog no longer slows down adding the
+  Calendar view type.
 - **After a passphrase change**, a large file or page version sealed under the old key could not be opened on a device without its
   own copy of it.
 - **Published pages:** text made of unclosed marks (`[`, `[[`, `<u>`, a backtick and others) took seconds for 50,000 characters, for the
