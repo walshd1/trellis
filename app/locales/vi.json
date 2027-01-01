@@ -8362,7 +8362,6 @@
   "atrest.title": "Mã hóa dữ liệu của thiết bị này",
   "atrest.intro": "Mã hóa dữ liệu của thiết bị này bằng cụm mật khẩu khóa: công việc, dự án, trang, cài đặt, nhật ký thay đổi, phiên bản trang, tệp lớn lưu trên thiết bị này và bản sao lưu tự động được lưu ở dạng mã hóa, nên ngay cả khi ai đó sao chép bộ nhớ của thiết bị này cũng không đọc được.",
   "atrest.locked": "Khi Trellis đang khóa, không gì đọc được chúng: đồng bộ và sao lưu chờ đến khi bạn mở khóa, và việc khóa sẽ đóng dữ liệu (trang tải lại). Lời nhắc đã lên lịch trong hệ thống chỉ hiển thị “Bạn có một lời nhắc.”",
-  "atrest.plain": "Ảnh chụp khôi phục và lịch sử hoàn tác chỉ được giữ đến khi Trellis đóng. Không được bảo vệ: bản sao lưu bạn lưu vào thư mục hoặc tải xuống, thư mục Markdown trực tiếp, trò chuyện AI và cài đặt thiết bị như thiết lập đồng bộ (bí mật của chúng được niêm phong riêng).",
   "atrest.forget": "Nếu quên cụm mật khẩu, cách duy nhất là xóa sạch thiết bị này. Bản sao của bạn trên máy chủ đồng bộ, thư mục đồng bộ hoặc các thiết bị khác vẫn còn; hãy thiết lập lại đồng bộ để lấy lại.",
   "atrest.ack": "Tôi hiểu: quên cụm mật khẩu nghĩa là phải xóa dữ liệu của thiết bị này.",
   "atrest.ackNeeded": "Đánh dấu vào ô để xác nhận rằng bạn biết điều gì xảy ra nếu quên cụm mật khẩu.",

@@ -436,12 +436,12 @@ const TrellisStorage = (() => {
   /** TrellisAtRest (js/security/atrest.js) while it holds the data key, else null: side stores seal and open through it. */
   const atRest = () => { const A = globalThis.TrellisAtRest; return A && A.active() ? A : null; };
   /** @type {Promise<any> | null} */ let atRestP = null;
-  /** Load lib/atrest.js and js/security/atrest.js once, in order → window.TrellisAtRest (a failed load lets the next call
+  /** Load lib/atrest.js, js/security/atrest-side.js and js/security/atrest.js once, in order → window.TrellisAtRest (a failed load lets the next call
    * try again). */
   function loadAtRest() {
     const g = /** @type {any} */ (globalThis);
     if (g.TrellisAtRest) return Promise.resolve(g.TrellisAtRest);
-    return atRestP || (atRestP = ["lib/atrest.js", "js/security/atrest.js"].reduce((p, src) => p.then(() => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = () => res(undefined); s.onerror = () => { atRestP = null; rej(new Error(src)); }; document.head.appendChild(s); })), Promise.resolve()).then(() => g.TrellisAtRest));
+    return atRestP || (atRestP = ["lib/atrest.js", "js/security/atrest-side.js", "js/security/atrest.js"].reduce((p, src) => p.then(() => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = () => res(undefined); s.onerror = () => { atRestP = null; rej(new Error(src)); }; document.head.appendChild(s); })), Promise.resolve()).then(() => g.TrellisAtRest));
   }
   /** The stand-in backend while the library is sealed (see above): writes queue until the sealed store is open. */
   /** @param {any} o */

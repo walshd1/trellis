@@ -33,5 +33,5 @@
     } catch (e) {}
   }
   W.maybeAutoTour = maybeAutoTour;
-  (function waitReady(n) { if (S.ready) setTimeout(maybeAutoTour, 700); else if (n < 200) setTimeout(() => waitReady(n + 1), 100); })(0);
+  whenReady(() => atRestAsk().then(() => setTimeout(maybeAutoTour, 700))); // the question about encryption comes first (js/core/ui-render.js)
 })();

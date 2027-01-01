@@ -14,7 +14,8 @@ function TrellisPlatformIcs(ctx) {
      External calendars (ICS feeds; apps only)
      ===================================================================== */
   const ICS_KEY = "trellis-ics-cache-v1";
-  let icsCache = {}; try { icsCache = SJ.or(W.localStorage.getItem(ICS_KEY), {}); } catch (e) {}
+  const icsCache = {}, readIcs = () => { try { Object.assign(icsCache, SJ.or(W.localStorage.getItem(ICS_KEY), {})); } catch (e) {} };
+  readIcs(); if (W.whenReady) W.whenReady(readIcs); // ready: with encryption at rest it opens only then
   const saveIcs = () => { try { W.localStorage.setItem(ICS_KEY, JSON.stringify(icsCache)); } catch (e) {} };
   /** Fetch one calendar feed (webcal:// as https, URL checked), check it is an .ics file, parse and cache its events. */
   async function refreshFeed(feed) {

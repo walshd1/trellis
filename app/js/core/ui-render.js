@@ -50,6 +50,9 @@ let lkP = null;
  * in order; resolves to AppLock (a failed load rejects and lets the next call try again). */
 const appLock = () => lkP || (lkP = ["lib/applock.js", "js/security/applock.js"].reduce((p, src) => p.then(() => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => { lkP = null; rej(Error(src)); }; document.head.appendChild(s); })), TrellisStorage.loadAtRest().catch(String)).then(() => AppLock));
 if (isLocked()) appLock();
+/** Encryption of this device's data is asked for until there is an answer (js/security/atrest-setup.js) → resolves with it.
+ * Not under browser automation unless the test asks for it, like the quick tour. */
+const atRestAsk = () => ((navigator.webdriver && !window.ATREST_ASK_AUTO) || lsGetJSON("trellis-atrest-ask-v1", 0) ? Promise.resolve() : lzJS("security/atrest-setup").then(() => AtRestSetup.ask()).catch(String));
 window.addEventListener("storage", e => { if (e.key === "trellis-lock-v1" && e.newValue && !lkP) appLock(); }); // a lock set in another tab
 // back from the back/forward cache, which gets no storage events: a lock set meanwhile is loaded, and locks when hidden counts
 window.addEventListener("pageshow", e => { let set = false; try { set = !!localStorage.getItem("trellis-lock-v1"); } catch (x) { /* */ } if (e.persisted && set && !lkP) appLock().then(A => { const r = A.rec(); if (r && r.hide) A.lock(); }, String); });

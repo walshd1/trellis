@@ -208,8 +208,9 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
       await r.periodicSync.register(P.PERIODIC, { minInterval: 12 * 3600e3 }); return (W.periodic = "on");
     } catch (e) { return (W.periodic = "denied"); }
   }
-  /** List the subscribed calendars (https and webcal addresses) for the service worker's refresh with no window open (kv "feeds"). */
-  const saveFeeds = () => P.kv.put(G, "feeds", (S.settings.vxIcs || []).filter(f => f && /^(https|webcal):\/\//i.test(f.url || "")).map(f => ({ id: f.id, url: String(f.url).replace(/^webcal:/i, "https:") }))).catch(() => false);
+  /** List the subscribed calendars (https and webcal addresses) for the service worker's refresh with no window open (kv
+   * "feeds"); none while this device's data is encrypted: the worker has no key, so what it fetched would lie there plain. */
+  const saveFeeds = () => P.kv.put(G, "feeds", (TrellisStorage.atRest() ? [] : S.settings.vxIcs || []).filter(f => f && /^(https|webcal):\/\//i.test(f.url || "")).map(f => ({ id: f.id, url: String(f.url).replace(/^webcal:/i, "https:") }))).catch(() => false);
   /** Use the calendars the service worker fetched while no window was open (kv "ics:<id>"), then drop them. → how many were used */
   async function ingest() {
     let n = 0; if (!G.VX || !VX.icsIngest) return 0;

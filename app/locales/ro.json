@@ -8362,7 +8362,6 @@
   "atrest.title": "Criptează datele acestui dispozitiv",
   "atrest.intro": "Criptează datele acestui dispozitiv cu fraza de acces a blocării: sarcinile, proiectele, paginile, setările, jurnalul de modificări, versiunile paginilor, fișierele mari păstrate pe acest dispozitiv și copiile de rezervă automate sunt stocate criptat, astfel încât cineva care copiază stocarea acestui dispozitiv nu le poate citi.",
   "atrest.locked": "Cât timp Trellis este blocat, nimic nu le poate citi: sincronizarea și copiile de rezervă așteaptă până deblochezi, iar blocarea închide datele (pagina se reîncarcă). Mementourile programate în sistem spun doar „Ai un memento.”",
-  "atrest.plain": "Instantaneele de recuperare și istoricul de anulare sunt păstrate doar până la închiderea Trellis. Nu sunt acoperite: copiile de rezervă pe care le salvezi într-un folder sau le descarci, un folder Markdown live, istoricul chatului AI și setările dispozitivului, cum ar fi configurarea sincronizării (secretele lor sunt deja sigilate separat).",
   "atrest.forget": "Dacă uiți fraza de acces, singura cale înapoi este ștergerea acestui dispozitiv. Copiile de pe serverul de sincronizare, din folderul de sincronizare sau de pe alte dispozitive rămân; configurează din nou sincronizarea ca să le recuperezi.",
   "atrest.ack": "Înțeleg: o frază de acces uitată înseamnă ștergerea datelor acestui dispozitiv.",
   "atrest.ackNeeded": "Bifează caseta ca să confirmi că înțelegi ce înseamnă o frază de acces uitată.",

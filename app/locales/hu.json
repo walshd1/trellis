@@ -8362,7 +8362,6 @@
   "atrest.title": "Az eszköz adatainak titkosítása",
   "atrest.intro": "Titkosítsd ennek az eszköznek az adatait a zár jelmondatával: a feladatok, projektek, oldalak, beállítások, a változásnapló, az oldalverziók, az eszközön tárolt nagy fájlok és az automatikus biztonsági mentések titkosítva tárolódnak, így aki lemásolja az eszköz tárhelyét, nem tudja elolvasni őket.",
   "atrest.locked": "Amíg a Trellis zárolva van, semmi sem tudja olvasni őket: a szinkronizálás és a biztonsági mentés vár, amíg fel nem oldod a zárat, a zárolás pedig bezárja az adatokat (az oldal újratöltődik). A rendszerben ütemezett emlékeztetők csak annyit mondanak: „Emlékeztetőd van.”",
-  "atrest.plain": "A helyreállítási pillanatképek és a visszavonási előzmények csak a Trellis bezárásáig maradnak meg. Nem vonatkozik rá: a mappába mentett vagy letöltött biztonsági mentésekre, az élő Markdown-mappára, az MI-csevegés előzményeire és az eszköz beállításaira, például a szinkronizálás beállítására (ezek titkai már külön le vannak zárva).",
   "atrest.forget": "Ha elfelejted a jelmondatot, csak az eszköz törlésével juthatsz vissza. A szinkronizálási szervereden, a szinkronizálási mappádban vagy más eszközökön lévő másolatok megmaradnak; állítsd be újra a szinkronizálást, hogy visszakapd őket.",
   "atrest.ack": "Megértettem: elfelejtett jelmondat esetén az eszköz adatait törölni kell.",
   "atrest.ackNeeded": "Jelöld be a négyzetet annak megerősítéséhez, hogy érted, mit jelent az elfelejtett jelmondat.",

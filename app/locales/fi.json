@@ -8362,7 +8362,6 @@
   "atrest.title": "Salaa tämän laitteen tiedot",
   "atrest.intro": "Salaa tämän laitteen tiedot lukituksen salalauseella: tehtävät, projektit, sivut, asetukset, muutosloki, sivujen versiot, tällä laitteella säilytettävät suuret tiedostot ja automaattiset varmuuskopiot tallennetaan salattuina, joten laitteen tallennustilan kopioiva ei voi lukea niitä.",
   "atrest.locked": "Kun Trellis on lukittu, mikään ei voi lukea niitä: synkronointi ja varmuuskopiot odottavat, kunnes avaat lukituksen, ja lukitseminen sulkee tiedot (sivu latautuu uudelleen). Järjestelmään ajastetut muistutukset sanovat vain ”Sinulla on muistutus.”",
-  "atrest.plain": "Palautustilannekuvat ja kumoamishistoria säilytetään vain siihen asti, kunnes Trellis suljetaan. Ei koske: varmuuskopioita, jotka tallennat kansioon tai lataat, live-Markdown-kansiota, tekoälykeskustelun historiaa eikä laitteen asetuksia, kuten synkronoinnin määrityksiä (niiden salaisuudet on jo sinetöity erikseen).",
   "atrest.forget": "Jos unohdat salalauseen, ainoa tapa päästä takaisin on tyhjentää tämä laite. Kopiot synkronointipalvelimellasi, synkronointikansiossasi tai muilla laitteilla säilyvät; määritä synkronointi uudelleen saadaksesi ne takaisin.",
   "atrest.ack": "Ymmärrän: unohtunut salalause tarkoittaa tämän laitteen tietojen tyhjentämistä.",
   "atrest.ackNeeded": "Rastita ruutu vahvistaaksesi, että ymmärrät, mitä unohtunut salalause tarkoittaa.",

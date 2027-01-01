@@ -8362,7 +8362,6 @@
   "atrest.title": "De gegevens van dit apparaat versleutelen",
   "atrest.intro": "Versleutel de gegevens van dit apparaat met de wachtwoordzin van de vergrendeling: taken, projecten, pagina’s, instellingen, het wijzigingslog, paginaversies, grote bestanden op dit apparaat en automatische back-ups worden versleuteld opgeslagen, zodat iemand die de opslag van dit apparaat kopieert ze niet kan lezen.",
   "atrest.locked": "Zolang Trellis vergrendeld is, kan niets ze lezen: synchronisatie en back-ups wachten tot je ontgrendelt, en vergrendelen sluit de gegevens af (de pagina wordt opnieuw geladen). Herinneringen die bij het systeem zijn ingepland, zeggen alleen ‘Je hebt een herinnering.’",
-  "atrest.plain": "Herstelmomentopnamen en de geschiedenis voor ongedaan maken worden alleen bewaard tot Trellis sluit. Niet inbegrepen: back-ups die je in een map opslaat of downloadt, een live Markdown-map, de geschiedenis van de AI-chat en apparaatinstellingen zoals de synchronisatie-instellingen (hun geheimen zijn al apart verzegeld).",
   "atrest.forget": "Als je de wachtwoordzin vergeet, kom je alleen weer binnen door dit apparaat te wissen. Kopieën op je synchronisatieserver, in je synchronisatiemap of op andere apparaten blijven bestaan; stel de synchronisatie opnieuw in om ze terug te krijgen.",
   "atrest.ack": "Ik begrijp het: een vergeten wachtwoordzin betekent dat de gegevens van dit apparaat gewist moeten worden.",
   "atrest.ackNeeded": "Vink het vakje aan om te bevestigen dat je begrijpt wat een vergeten wachtwoordzin betekent.",

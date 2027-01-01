@@ -7,6 +7,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 ## [Unreleased]
 
 ### Added
+- **Your data on this device is encrypted by default.** The first start asks for a passphrase, locks Trellis with it and encrypts
+  tasks, notes, files, page versions, automatic backups, AI chats, the notifications inbox and calendar feeds kept for offline
+  use. You can add a passkey so that a fingerprint or face opens it. Going without is possible after a confirmation, and Settings
+  then shows "Not encrypted". There is no recovery: a forgotten passphrase loses this device's copy unless it is synced or
+  backed up elsewhere.
 - **You are told who reads your library.** When a token, MCP secret or secret address is made, is used from a new network, copies
   the whole library or reads far more than usual, your devices show it, with a button to pause it. Settings → Sync → Devices
   lists them all with what each one read. One that reads too much in an hour is paused until you say it was you.

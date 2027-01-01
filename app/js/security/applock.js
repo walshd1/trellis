@@ -323,7 +323,7 @@ const AppLock = (() => {
     const pw = /** @param {string} n @param {string} label @param {string} ac */ (n, label, ac) => `<label>${esc(label)}<input class="ctl" type="password" name="${n}" autocomplete="${ac}"${n === "a" ? " data-pw" : n === "b" ? " data-pw2" : ""} required></label>`;
     const meter = `<div class="pw-meter" data-pw-meter aria-live="polite"></div>`;
     const atr = AR() && AR().on(); const priv = `<p class="muted lk-privacy">${esc(atr ? LX("atrest.privacyOn", "Your data on this device is encrypted with the lock passphrase. Sync and backups wait while Trellis is locked.") : LX("lock.privacy", "It hides Trellis on this device but doesn't encrypt your data on disk. Sync and backups keep running while it's locked."))}</p>`;
-    if (!r) return `<p class="muted">${esc(LX("lock.intro", "Ask for a PIN or passphrase when Trellis opens and after a time without use. It hides your data from other people using this device, but does not encrypt it."))}</p><p class="muted lk-privacy">${esc(LX("lock.privacy", "It hides Trellis on this device but doesn't encrypt your data on disk. Sync and backups keep running while it's locked."))}</p>${note}<form data-form="lk-on" autocomplete="off"><div class="fl-field" role="radiogroup" aria-label="${esc(T("title"))}"><label class="switch"><input type="radio" name="k" value="pin" checked><span>${esc(LX("lock.kindPin", "PIN (4–12 digits)"))}</span></label><label class="switch"><input type="radio" name="k" value="pass"><span>${esc(LX("lock.kindPass", "Passphrase (6 or more characters)"))}</span></label></div>
+    if (!r) return `<p class="muted">${esc(LX("lock.intro", "Ask for a PIN or passphrase when Trellis opens and after a time without use. It hides your data from other people using this device, but does not encrypt it."))}</p><p class="muted lk-privacy">${esc(LX("lock.privacy", "It hides Trellis on this device but doesn't encrypt your data on disk. Sync and backups keep running while it's locked."))}</p>${AR() && AR().available() ? AR().html(null) : ""}${note}<form data-form="lk-on" autocomplete="off"><div class="fl-field" role="radiogroup" aria-label="${esc(T("title"))}"><label class="switch"><input type="radio" name="k" value="pin" checked><span>${esc(LX("lock.kindPin", "PIN (4–12 digits)"))}</span></label><label class="switch"><input type="radio" name="k" value="pass"><span>${esc(LX("lock.kindPass", "Passphrase (6 or more characters)"))}</span></label></div>
       <div class="fl-grid">${pw("a", LX("lock.new", "New PIN or passphrase"), "new-password")}${pw("b", LX("lock.repeat", "Repeat it"), "new-password")}</div>${meter}<div class="fl-inline"><button type="submit" class="btn primary">${esc(LX("lock.turnOn", "Turn on app lock"))}</button></div></form>`;
     const opt = /** @param {number} m */ m => `<option value="${m}" ${r.idle === m ? "selected" : ""}>${esc(m ? T("min", { count: m }) : LX("ix.lit.never", "Never"))}</option>`;
     return `<p class="muted">${esc(LX("lock.intro", "Ask for a PIN or passphrase when Trellis opens and after a time without use. It hides your data from other people using this device, but does not encrypt it."))}</p>${priv}<p>${esc(LX("lock.on", "App lock is on for this device."))}</p>${note}
@@ -335,6 +335,21 @@ const AppLock = (() => {
       <div class="fl-field" role="radiogroup" aria-label="${esc(T("title"))}"><label class="switch"><input type="radio" name="k" value="pin" ${r.kind === "pin" ? "checked" : ""}><span>${esc(LX("lock.kindPin", "PIN (4–12 digits)"))}</span></label><label class="switch"><input type="radio" name="k" value="pass" ${r.kind === "pass" ? "checked" : ""}><span>${esc(LX("lock.kindPass", "Passphrase (6 or more characters)"))}</span></label></div>
       ${meter}<div class="fl-inline"><button type="submit" class="btn">${esc(LX("lock.change", "Change PIN or passphrase"))}</button></div></form>
       <form data-form="lk-off" autocomplete="off"><div class="fl-grid">${pw("c", LX("lock.current", "Current PIN or passphrase"), "current-password")}</div><div class="fl-inline"><button type="submit" class="btn danger">${esc(LX("lock.remove", "Remove app lock"))}</button></div></form>${AR() ? AR().html(r) : ""}`;
+  }
+  /** Set the lock on a device that has none (o: idle minutes, lock when hidden) → false when one was set meanwhile. */
+  /** @param {string} kind @param {string} secret @param {{ idle?: number, hide?: boolean }} [o] */
+  async function setLock(kind, secret, o) {
+    const h = await C.hashSecret(secret); if (read()) return false; // replacing a lock needs the current secret (lk-chg)
+    write(Object.assign({ v: 1, kind, idle: 5, hide: true, fails: 0, until: 0 }, o, h)); last = Date.now(); return true;
+  }
+  /** Add a passkey to the lock; with encryption at rest it gets a wrap of the data key too. pass: the lock's secret, checked
+   * by the caller. → {ok, msg} (the message to show; ok false: no passkey, or it can't open the encrypted data) */
+  /** @param {string} pass */
+  async function addPasskey(pass) {
+    let pk; try { pk = await pkCreate(); } catch (/** @type {any} */ e) { return { ok: false, msg: LX("lock.pkErr", "No passkey was added: {msg}", { msg: String((e && e.message) || e).slice(0, 120) }) }; }
+    write(Object.assign({}, read(), { pk }));
+    if (!(AR() && AR().on())) return { ok: true, msg: LX("lock.pkDone", "Passkey added.") };
+    const ok = await pkPrf(pk, pass).catch(() => false); return { ok, msg: ok ? PRF_ON() : NO_PRF() };
   }
   let pkOk = false; // a platform authenticator is there (checked once, then the section is drawn again)
   /** @param {HTMLElement | null} [el] */
@@ -360,9 +375,8 @@ const AppLock = (() => {
       if (read()) return fill(); // a lock set meanwhile (another tab): replacing it needs the current secret (lk-chg)
       const kind = kindOf(f); const e = errOf(kind, f.a.value, f.b.value); if (e) return say(e, true);
       const w = await weakPass(kind, f.a.value); if (w) return say(w, true);
-      const h = await C.hashSecret(f.a.value);
-      if (read()) return fill();
-      write(Object.assign({ v: 1, kind, idle: 5, hide: true, fails: 0, until: 0 }, h)); last = Date.now(); say(LX("lock.changed", "App lock saved."));
+      if (!(await setLock(kind, f.a.value))) return fill();
+      say(LX("lock.changed", "App lock saved."));
     },
     "form:lk-chg": /** @param {any} f */ async f => {
       const kind = kindOf(f); const e = errOf(kind, f.a.value, f.b.value); if (e) return say(e, true);
@@ -378,11 +392,8 @@ const AppLock = (() => {
     "lk-now": () => lockNow(),
     /* round 10: a passkey next to the PIN or passphrase (the current one first: adding a way in is a change to the lock) */
     "form:lk-pk-add": /** @param {any} f */ async f => {
-      const r = await checkCur(f); if (!r) return;
-      let pk; try { pk = await pkCreate(); } catch (/** @type {any} */ e) { write(r); return say(LX("lock.pkErr", "No passkey was added: {msg}", { msg: String((e && e.message) || e).slice(0, 120) }), true); }
-      write(Object.assign({}, read() || r, { pk }));
-      if (!(AR() && AR().on())) return say(LX("lock.pkDone", "Passkey added."));
-      await pkPrfSay(pk, f.c.value); // encryption at rest: a wrap of the data key for it
+      const r = await checkCur(f); if (!r) return; write(r);
+      const a = await addPasskey(f.c.value); say(a.msg, !a.ok);
     },
     /* encryption at rest: let the passkey open the data key too (the current passphrase opens it for the new wrap) */
     "form:lk-pk-prf": /** @param {any} f */ async f => {
@@ -397,7 +408,7 @@ const AppLock = (() => {
   #appLock h1{font-size:1.3rem;margin:0}#appLock .lk-ic{font-size:2rem}#appLock .ctl{text-align:center;font-size:1.2rem;letter-spacing:.2em}
   #appLock .lk-row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}#appLock .lk-st{min-height:1.4em;margin:0}
   .lk-err{color:var(--p1)}#appLock .lk-forgot{align-self:center}#appLock p{margin:0;text-align:start}`);
-  return { lockNow, lock, unlock, fill, html: setHTML, wipe, rec: read, locked: () => locked, key, test, pkVerify, pkAvailable, confirm, confirmPasskey, factors };
+  return { lockNow, lock, unlock, fill, html: setHTML, wipe, rec: read, locked: () => locked, key, test, pkVerify, pkAvailable, confirm, confirmPasskey, factors, setLock, addPasskey, clearLock: () => write(null) }; // clearLock: js/security/atrest-setup.js, when encrypting behind its new lock failed
 })();
 /* Locked at start: lock once every page script has run, so modules that keep a container they found at load keep the original. */
 if (document.documentElement.hasAttribute("data-lk")) { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => AppLock.lock()); else AppLock.lock(); }

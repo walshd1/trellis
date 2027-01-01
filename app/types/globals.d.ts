@@ -389,6 +389,8 @@ declare var OrgWs: any, wsActive: any, wsAllData: any, wsAllScope: any, wsCarryO
 declare var SETTINGS_CATEGORY_OF: any, nextActionPrompt: any, openSettingsAt: any, refreshSettings: any;
 /** js/review/next-action-fed.js */
 declare var W6D: any, napInContext: any;
+/** js/security/atrest-side.js */
+declare var AtRestSide: { start(mayWrite: () => boolean): void; open(key: CryptoKey): Promise<void>; stop(): Promise<void>; flush(): Promise<void>; isSide(key: string): boolean; KEYS: Set<string> };
 /** js/security/atrest.js */
 declare var TrellisAtRest: any;
 /** js/security/client-hardening.js */
@@ -603,6 +605,7 @@ interface Window {
   W6U_SB_FILL?: any;
   w7dLunarOf?: any;
   W7U_TOUR_AUTO?: any;
+  ATREST_ASK_AUTO?: any;
   W9UTable?: any;
   webkitAudioContext?: any;
   webkitOfflineAudioContext?: any;

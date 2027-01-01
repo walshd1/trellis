@@ -1,5 +1,6 @@
 /* Encryption at rest behind the app lock (prefix atrest, strings atrest.*; CONTRACT.md "Encryption at rest",
- * docs/SECURITY-MODEL.md "App lock"). Opt-in: Settings → General → App lock → "Encrypt this device's data with the lock
+ * docs/SECURITY-MODEL.md "App lock"). Asked for at the first start (js/security/atrest-setup.js);
+ * also Settings → General → App lock → "Encrypt this device's data with the lock
  * passphrase" (passphrase locks only: a 4–12 digit PIN is too small a search space to protect data on disk).
  *
  * Loaded on demand: by js/core/storage.js (`loadAtRest`) when the wrap record exists at start, and with the app lock
@@ -7,7 +8,8 @@
  *
  * When on, the library (tasks, projects, pages, settings, the op log) lives in IndexedDB "trellis-atrest" as sealed records
  * {id, s} (AES-256-GCM under the data key, associated data "<collection>|<id>"); automatic backups on the device are sealed
- * (js/io/backups.js); recovery snapshots stay in memory for the session (js/io/recovery-snapshots.js). The data key is
+ * (js/io/backups.js), and so are AI chats, the notifications inbox and other small stores (js/security/atrest-side.js);
+ * recovery snapshots stay in memory for the session (js/io/recovery-snapshots.js). The data key is
  * wrapped by a key derived from the lock passphrase (lib/atrest.js), and optionally also by a key derived from the lock
  * passkey's WebAuthn PRF output (addPrf / unlockPrf; the passphrase wrap stays the fallback). At start nothing is read
  * until the passphrase or that passkey opens the key (the lock screen: js/security/applock.js); S.ready stays false, so sync, reminders and backups wait.
@@ -53,7 +55,7 @@
   /* ---------------------------------------------------------------- the sealed store */
   /** A storage backend over `inner` (an IndexedDbStorage without tombstones) that seals every record with the data key
    * (resolved from kp) before it is written and opens them at init. Writes are chained so they land in order; flush()
-   * resolves once every queued write has reached IndexedDB. o: onWriteError, kind, afterInit(data) (runs after a
+   * resolves once every queued write has reached IndexedDB. o: onWriteError, kind, afterInit(data) (awaited after a
    * successful init). */
   /** @param {any} inner @param {Promise<any>} kp @param {any} [o] */
   function Sealed(inner, kp, o = {}) {
@@ -83,7 +85,7 @@
         for (const c of COLLS) await openAll(c, Object.values(d[c] || {}), out[c]);
         if (d.settings && typeof d.settings.s === "string") { try { out.settings = parse(await C.open(key, "settings|s", d.settings.s)); } catch (e) { stats.dropped++; } }
         stats.unlockMs = Date.now() - t0;
-        if (o.afterInit) o.afterInit(out);
+        if (o.afterInit) await o.afterInit(out);
         return out;
       },
       putSettings: /** @param {any} s */ s => { const json = JSON.stringify(s); return run(async () => inner.putSettings({ s: await C.seal(await K(), "settings|s", json) })); },
@@ -115,7 +117,7 @@
     return st;
   }
   /** The sealed database's backend. */
-  const sealedOver = /** @param {any} o @param {Promise<any>} kp @param {(d: any) => void} [after] */ (o, kp, after) => Sealed(TS.IndexedDbStorage({ name: C.DB, indexedDB: o.indexedDB, noMeta: !o.platform, adoptLocal: false, noTombstones: true, onWriteError: o.onWriteError }), kp, { kind: o.platform ? "indexeddb" : "local", onWriteError: o.onWriteError, afterInit: after });
+  const sealedOver = /** @param {any} o @param {Promise<any>} kp @param {(d: any) => any} [after] */ (o, kp, after) => Sealed(TS.IndexedDbStorage({ name: C.DB, indexedDB: o.indexedDB, noMeta: !o.platform, adoptLocal: false, noTombstones: true, onWriteError: o.onWriteError }), kp, { kind: o.platform ? "indexeddb" : "local", onWriteError: o.onWriteError, afterInit: after });
   /** The plain backend js/core/storage.js would choose without encryption. */
   const plainOf = /** @param {any} o */ o => TS.choose(Object.assign({}, o, { atrest: false }));
   /** Writes go to a and b; reads and the result are a's (moving the library: a is the copy that counts until the commit). */
@@ -219,8 +221,9 @@
       if (plan === "interrupted") { await dropDb(C.DB); lsSet(C.KEY, null); live.notice = "interrupted"; }
       return plainOf(o);
     }
-    live.waiting = true; hookSync();
-    return sealedOver(o, keyP, () => {
+    live.waiting = true; hookSync(); AtRestSide.start(on); // js/security/atrest-side.js
+    return sealedOver(o, keyP, async () => {
+      await AtRestSide.open(live.key);
       live.waiting = false;
       const next = C.afterUnlock(readRec()); if (next) lsSet(C.KEY, JSON.stringify(next)); // turning it off was interrupted: the sealed copy stayed whole
       erasePlain(live.key).catch(() => {});
@@ -238,7 +241,7 @@
   /** The page holds the key: flush every write, then reload so the key and the plaintext leave memory (lock). */
   async function drop() {
     if (!live.key) return false;
-    try { const s = curStore(); if (s && s.flush) await s.flush(); } catch (e) { /* reload anyway */ }
+    try { const s = curStore(); if (s && s.flush) await s.flush(); await AtRestSide.flush(); } catch (e) { /* reload anyway */ }
     try { await (W.TrellisVault && W.TrellisVault.flush && W.TrellisVault.flush()); } catch (e) { /* */ }
     live.key = null;
     if (!test.noReload) location.reload();
@@ -297,6 +300,7 @@
     }
     live.key = key; useStore(TS.withTombstones(sealed));
     await pause("committed");
+    AtRestSide.start(on); await AtRestSide.open(key);
     if (plain.flush) await plain.flush();
     await erasePlain(key);
     return true;
@@ -321,7 +325,7 @@
       if (!(await sameAs(plainOf(o), Store.state()))) throw code("verify");
       lsSet(C.KEY, null); try { bc && bc.postMessage("moved"); } catch (e) { /* */ } // commit
     } catch (e) { useStore(sealed); lsSet(C.KEY, JSON.stringify(Object.assign({}, r, { state: "on" }))); throw e; }
-    useStore(plain); live.key = null;
+    useStore(plain); live.key = null; await AtRestSide.stop();
     try { await sealed.flush(); if (sealed.clear) await sealed.clear(); if (sealed.close) await sealed.close(); } catch (e) { /* removed below */ }
     await backupsTo(false, key); await filesTo(false, key); await historyTo(false, key);
     await dropDb(C.DB);
@@ -354,8 +358,10 @@
     const head = `<h3 class="atr-h">${esc(LX("atrest.title", "Encrypt this device's data"))}</h3>`;
     if (on()) return `<div class="atr" data-atr="on">${head}<p>${esc(LX("atrest.isOn", "This device's data is encrypted with your lock passphrase."))}</p><p class="muted">${esc(LX("atrest.locked", "While Trellis is locked nothing can read them: sync and backups wait until you unlock, and locking closes the data (the page reloads). Reminders scheduled with the system say only “You have a reminder.”"))}</p>${note}<form data-form="atrest-off" autocomplete="off"><div class="fl-grid">${pw("c", LX("lock.current", "Current PIN or passphrase"))}</div><div class="fl-inline"><button type="submit" class="btn" ${live.busy ? "disabled" : ""}>${esc(LX("atrest.off", "Stop encrypting this device's data"))}</button></div></form></div>`;
     if (!available()) return `<div class="atr" data-atr="na">${head}<p class="muted">${esc(LX("atrest.noHere", "Encryption on this device isn't available here: it needs IndexedDB and Web Crypto, and it doesn't apply to the claude.ai artifact or the sandbox."))}</p></div>`;
-    if (!r || r.kind !== "pass") return `<div class="atr" data-atr="pin">${head}<p class="muted">${esc(LX("atrest.needPass", "This needs a passphrase lock. A 4–12 digit PIN is too easy to guess to protect data on disk: change the lock to a passphrase first."))}</p></div>`;
-    return `<div class="atr" data-atr="off">${head}<p class="muted">${esc(LX("atrest.intro", "Encrypt this device's data with the lock passphrase: tasks, projects, pages, settings, the change log, page versions, large files kept on this device and automatic backups are stored encrypted, so someone who copies this device's storage can't read them."))}</p><p class="muted">${esc(LX("atrest.locked", "While Trellis is locked nothing can read them: sync and backups wait until you unlock, and locking closes the data (the page reloads). Reminders scheduled with the system say only “You have a reminder.”"))}</p><p class="muted">${esc(LX("atrest.plain", "Recovery snapshots and the undo history are kept only until Trellis closes. Not covered: backups you save to a folder or download, a live Markdown folder, the AI chat history and device settings such as the sync setup (their secrets are already sealed separately)."))}</p><p class="atr-warn">${esc(LX("atrest.forget", "If you forget the passphrase, the only way back in is to erase this device. Copies on your sync server, in your sync folder or on other devices stay; set up sync again to get them back."))}</p>${note}
+    const plain = `<p data-atr-plain><b>${esc(LX("ars.plainNow", "Not encrypted: this device's data can be read by anyone who copies its storage."))}</b></p>`;
+    if (!r) return `<div class="atr" data-atr="none">${head}${plain}<div class="fl-inline"><button type="button" class="btn primary" data-act="ars-open">${esc(LX("ars.go", "Encrypt this device's data"))}</button></div></div>`;
+    if (r.kind !== "pass") return `<div class="atr" data-atr="pin">${head}${plain}<p class="muted">${esc(LX("atrest.needPass", "This needs a passphrase lock. A 4–12 digit PIN is too easy to guess to protect data on disk: change the lock to a passphrase first."))}</p></div>`;
+    return `<div class="atr" data-atr="off">${head}${plain}<p class="muted">${esc(LX("atrest.intro", "Encrypt this device's data with the lock passphrase: tasks, projects, pages, settings, the change log, page versions, large files kept on this device and automatic backups are stored encrypted, so someone who copies this device's storage can't read them."))}</p><p class="muted">${esc(LX("atrest.locked", "While Trellis is locked nothing can read them: sync and backups wait until you unlock, and locking closes the data (the page reloads). Reminders scheduled with the system say only “You have a reminder.”"))}</p><p class="muted">${esc(LX("ars.cover", "AI chats, the notifications inbox, calendar feeds kept for offline use and link previews are encrypted too. Recovery snapshots and the undo history are kept only until Trellis closes. Not covered: backups you save to a folder or download, a live Markdown folder, pictures set as list backgrounds, files shared to the installed app until you add them, display settings, and the sync setup (its secrets are sealed separately)."))}</p><p class="atr-warn">${esc(LX("atrest.forget", "If you forget the passphrase, the only way back in is to erase this device. Copies on your sync server, in your sync folder or on other devices stay; set up sync again to get them back."))}</p>${note}
       <form data-form="atrest-on" autocomplete="off"><div class="fl-grid">${pw("c", LX("lock.current", "Current PIN or passphrase"))}</div><label class="switch"><input type="checkbox" name="ack"><span>${esc(LX("atrest.ack", "I understand: a forgotten passphrase means erasing this device's data."))}</span></label><div class="fl-inline"><button type="submit" class="btn primary" ${live.busy ? "disabled" : ""}>${esc(LX("atrest.on", "Encrypt this device's data"))}</button></div></form></div>`;
   }
   const refill = () => { try { AppLock.fill(); } catch (e) { /* section closed */ } };
@@ -371,6 +377,7 @@
   /** Register the Settings actions once, when the section first renders (ACT: js/core/ui-base.js). */
   function ui() {
     if (uiDone) return; uiDone = true;
+    ACT["ars-open"] = () => lzJS("security/atrest-setup").then(() => AtRestSetup.open());
     ACT["form:atrest-on"] = async f => {
       if (live.busy) return;
       if (!f.ack || !f.ack.checked) return say(LX("atrest.ackNeeded", "Tick the box to confirm you understand what a forgotten passphrase means."), true);

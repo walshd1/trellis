@@ -48,6 +48,7 @@ const ALLOW = {
   "js/core/ui-render.js#storage#1": "keyed on trellis-lock-v1 being set in another tab: locks this one; the value is not read",
   "js/core/storage.js#storage#1": "keyed on the at-rest key changing in another tab: freezes and reloads; the value is not read",
   "js/security/secrets-and-allowlists.js#storage#1": "keyed on the vault key: Vault.reload() reads it again through its own sealed format",
+  "js/security/atrest-side.js#storage#1": "only for the keys in its own list; the value counts only when it opens with the data key, bound to that key name, and each module parses it with SafeJSON as it does its own",
   "js/security/applock.js#storage#1": "another tab erased the device or removed the lock: neuter / reload; the value is not read",
   // ---- #hash listeners that only compare or that hand the address to a function that checks it ----
   "js/calendar/bookmark-hash.js#hashchange#1": "only compares the hash with the start-up hash (no value is used)",

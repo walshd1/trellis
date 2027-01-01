@@ -173,6 +173,12 @@
   "js/security/atrest.js": {
    "area": "security"
   },
+  "js/security/atrest-side.js": {
+   "area": "security"
+  },
+  "js/security/atrest-setup.js": {
+   "area": "security"
+  },
   "js/security/applock.js": {
    "area": "security"
   },

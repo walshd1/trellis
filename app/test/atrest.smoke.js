@@ -32,6 +32,9 @@
  *          unavailable
  *   AR5-14 another tab changes the record: turning it on in one tab freezes a second open tab (its later edits reach no
  *          storage); a third tab, unlocked, reloads when the first turns it off and comes back plain and whole
+ *   AR5-15 the small stores beside the library (js/security/atrest-side.js): an AI chat, the notifications inbox and a
+ *          calendar feed from before are not readable in storage once on; they come back after a reload and the unlock, as
+ *          does one written while on; turning it off leaves them plain
  * Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); AR5-11 and AR5-12 need Chromium's virtual authenticator
  * (CDP), so other engines print a "skip - <id>: needs Chromium" line for them.
  * Run: node app/test/atrest.smoke.js   (ONLY=AR5-01 runs one) */
@@ -56,7 +59,8 @@ const PASS = "correct horse battery", TITLE = "Zanzibar launch plan", NOTE = "Qu
 const ready = p => p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 30000 });
 /** Every value in localStorage and in every IndexedDB database of the origin, as one text (Blobs read as text). */
 const rawDump = p => p.evaluate(async () => {
-  const out = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); out.push(k + "=" + localStorage.getItem(k)); }
+  const out = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); out.push(k + "=" + localStorage[k]); } // [k]: what is stored, past js/security/atrest-side.js
+ 
   const txt = async v => { if (v instanceof Blob) return v.text(); if (v && typeof v === "object") { const o = {}; for (const k of Object.keys(v)) o[k] = await txt(v[k]); return JSON.stringify(o); } return String(v); };
   for (const d of await indexedDB.databases()) {
     const db = await new Promise(r => { const q = indexedDB.open(d.name); q.onsuccess = () => r(q.result); q.onerror = () => r(null); }); if (!db) continue;
@@ -311,6 +315,21 @@ const SECRETS = [RAW_KEY, TDV, SRVTOK, NODEKEY, PRTOK, "guid-PLAIN-5566"];
       ok(back[0] === "Armadillo file contents before" && back[1] === "Armadillo file contents after", "the files come back plain");
       const dl = await ev(async () => { await IOXUI.loadList(); const id = IOXUI.list[0].id; let got = ""; const d0 = CAP.downloads; CAP.downloads = { save: o => { got = String(o.data); return Promise.resolve(); } }; try { await ACT["io-bk-dl"]({ dataset: { v: id } }); await new Promise(r => setTimeout(r, 300)); } finally { CAP.downloads = d0; } return got; });
       ok(dl.includes(TITLE), "a downloaded backup is the plain JSON");
+    });
+
+    await T("AR5-15", async ({ p, ev, ok }) => {
+      await seed(p); await setLock(p, "pass", PASS);
+      await ev(() => {
+        localStorage.setItem("w10a-chats-v1", JSON.stringify({ v: 1, list: [{ id: "c1", title: "Wombat chat", msgs: [] }] })); localStorage.setItem("trellis-plx-inbox-v1", JSON.stringify([{ id: "n1", text: "Wombat notice" }]));
+        localStorage.setItem("trellis-vx-ics-v1", JSON.stringify({ f1: { v: 2, at: 1, events: [{ uid: "e1", summary: "Wombat meeting" }] } }));
+      });
+      await enable(p); await ev(() => AtRestSide.flush()); ok(!(await rawDump(p)).includes("Wombat"), "chats, the inbox and calendar feeds are sealed when it is turned on");
+      await ev(async () => { localStorage.setItem("w10a-lp-v1", JSON.stringify({ "https://a.example": { v: { title: "Numbat preview" }, at: 1 } })); await AtRestSide.flush(); });
+      await reloadSealed(p); const raw = await rawDump(p); ok(!/Wombat|Numbat/.test(raw), "nor is anything of them readable while it waits for the passphrase");
+      await unlock(p, PASS); await ready(p);
+      const back = () => ["w10a-chats-v1", "trellis-plx-inbox-v1", "trellis-vx-ics-v1", "w10a-lp-v1"].map(k => localStorage.getItem(k)).join("\n");
+      const got = await ev(back); ok(["Wombat chat", "Wombat notice", "Wombat meeting", "Numbat preview"].every(t => got.includes(t)), "the passphrase brings them all back");
+      await ev(pass => TrellisAtRest.disable(pass), PASS); ok((await rawDump(p)).includes("Wombat chat") && (await ev(back)) === got, "turning it off leaves them plain and whole");
     });
 
     await T("AR5-10", async ({ p, ev, ok, wait }) => {
