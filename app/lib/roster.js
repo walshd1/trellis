@@ -415,15 +415,16 @@ function lin( ch, ops, gen, base, anc = new Set()) {
   const isAnc = base ? ( a, b) => (idx.has(a) ? isAnc0(a, b) : (anc.has(a) || before.has(a)) && idx.has(b) && (b === base.id || isAnc0(base.id, b))) : isAnc0;
  let revoked = new Set(); const seen = ([]); let order = (null);
  const fx = new Map(); let by = (new Map());
+  const dag = { ch, ops, gen, isAnc, effAt, base };
   for (let round = 0; round < LIMITS.MAX_ROUNDS; round++) {
-    const st = run(ch, ops, gen, revoked, isAnc, effAt, order, fx, by, base); order = st.order;
+    const st = run(dag, { revoked, fixed: order, fx, by }); order = st.order;
     for (const [id, list] of st.fx) fx.set(id, list);
     const r = revocations(st, ops, revoked); const next = r.next;
     if (next.size === revoked.size && [...next].every(id => revoked.has(id))) { st.rounds = round + 1; return st; }
     seen.push(next); revoked = next; by = r.by;
   }
  const all = new Set(); for (const s of seen) for (const id of s) all.add(id);
-  const st = run(ch, ops, gen, all, isAnc, effAt, order, fx, by, base); st.diverged = true; st.rounds = LIMITS.MAX_ROUNDS; return st;
+  const st = run(dag, { revoked: all, fixed: order, fx, by }); st.diverged = true; st.rounds = LIMITS.MAX_ROUNDS; return st;
 }
 function revocations( st, ops, was) {
  const src = new Map(); for (const rv of st.revoke) src.set(rv.op, rv);
@@ -460,7 +461,7 @@ function revocations( st, ops, was) {
   for (const [x, list] of hit) if (!dropped(x)) for (const y of list) { next.add(y); if (!by.has(y)) by.set(y, []); (by.get(y)).push(x); }
   return { next, by };
 }
-function run( ch, ops, gen, revoked, isAnc, effAt, fixed, fx, by, base) {
+function run({ ch, ops, gen, isAnc, effAt, base }, { revoked, fixed, fx, by }) {
   const genesisId = gen.id;
   const st = emptyState(ch, gen);
   st.isAncestor = (a, b) => !!a && !!b && isAnc(a, b);
@@ -492,7 +493,7 @@ function run( ch, ops, gen, revoked, isAnc, effAt, fixed, fx, by, base) {
     if (st.order.length > LIMITS.MAX_OPS + LIMITS.RESERVE || (st.order.length > LIMITS.MAX_OPS && !ownerOp(b))) st.ignored.set(b.id, "limit");
     else if (revoked.has(b.id)) {
       st.ignored.set(b.id, "revoked");
-      for (const [kid, e] of (fx && fx.get(b.id)) || []) { const t = st.members.get(kid); if (t) t.hist.push(Object.assign({}, e, { ghost: true, by: (by && by.get(b.id)) || [] })); }
+      for (const [kid, e] of fx.get(b.id) || []) { const t = st.members.get(kid); if (t) t.hist.push(Object.assign({}, e, { ghost: true, by: by.get(b.id) || [] })); }
     }
     else { const why = apply(st, b); if (why) { st.ignored.set(b.id, why); st.authBy.delete(b.id); } else st.applied.add(b.id); }
   };

@@ -617,15 +617,16 @@ function lin(/** @type {string} */ ch, /** @type {Map<string, any>} */ ops, /** 
      two or more admins oscillate). fx: the restricting entries each op made when last applied; by: who revoked it. */
   /** @type {Set<string>} */ let revoked = new Set(); const seen = /** @type {Set<string>[]} */ ([]); let order = /** @type {string[] | null} */ (null);
   /** @type {Map<string, any[]>} */ const fx = new Map(); let by = /** @type {Map<string, string[]>} */ (new Map());
+  const dag = { ch, ops, gen, isAnc, effAt, base };
   for (let round = 0; round < LIMITS.MAX_ROUNDS; round++) {
-    const st = run(ch, ops, gen, revoked, isAnc, effAt, order, fx, by, base); order = st.order;
+    const st = run(dag, { revoked, fixed: order, fx, by }); order = st.order;
     for (const [id, list] of st.fx) fx.set(id, list);
     const r = revocations(st, ops, revoked); const next = r.next;
     if (next.size === revoked.size && [...next].every(id => revoked.has(id))) { st.rounds = round + 1; return st; }
     seen.push(next); revoked = next; by = r.by;
   }
   /** @type {Set<string>} */ const all = new Set(); for (const s of seen) for (const id of s) all.add(id);
-  const st = run(ch, ops, gen, all, isAnc, effAt, order, fx, by, base); st.diverged = true; st.rounds = LIMITS.MAX_ROUNDS; return st;
+  const st = run(dag, { revoked: all, fixed: order, fx, by }); st.diverged = true; st.rounds = LIMITS.MAX_ROUNDS; return st;
 }
 /** The ops a round's applied removals and demotions revoke (R13-01, R14-01/02), among the ops it applied or revoked. */
 function revocations(/** @type {any} */ st, /** @type {Map<string, any>} */ ops, /** @type {Set<string>} */ was) {
@@ -666,8 +667,15 @@ function revocations(/** @type {any} */ st, /** @type {Map<string, any>} */ ops,
   for (const [x, list] of hit) if (!dropped(x)) for (const y of list) { next.add(y); if (!by.has(y)) by.set(y, []); /** @type {string[]} */ (by.get(y)).push(x); }
   return { next, by };
 }
-/** One linearisation with a set of revoked ops (placed, never applied); `fixed`: an order to follow instead of picking. */
-function run(/** @type {string} */ ch, /** @type {Map<string, any>} */ ops, /** @type {any} */ gen, /** @type {Set<string>} */ revoked, /** @type {(a: string, b: string) => boolean} */ isAnc, /** @type {Map<string, string>} */ effAt, /** @type {string[] | null} */ fixed, /** @type {Map<string, any[]>} */ fx, /** @type {Map<string, string[]>} */ by, /** @type {any} */ base) {
+/**
+ * One linearisation with a set of revoked ops (placed, never applied).
+ * @param {{ch: string, ops: Map<string, any>, gen: any, isAnc: (a: string, b: string) => boolean, effAt: Map<string, string>, base: any}} dag
+ *   what every round shares: the ops, which one descends from which, their effective times, the checkpoint they start from
+ * @param {{revoked: Set<string>, fixed: string[] | null, fx: Map<string, any[]>, by: Map<string, string[]>}} round
+ *   what the rounds before found: the revoked ops and who revoked them (by), the entries each op made (fx), and the order
+ *   to follow instead of picking (fixed; null in the first round)
+ */
+function run({ ch, ops, gen, isAnc, effAt, base }, { revoked, fixed, fx, by }) {
   const genesisId = gen.id;
   const st = emptyState(ch, gen);
   st.isAncestor = (a, b) => !!a && !!b && isAnc(a, b);
@@ -701,7 +709,7 @@ function run(/** @type {string} */ ch, /** @type {Map<string, any>} */ ops, /** 
     if (st.order.length > LIMITS.MAX_OPS + LIMITS.RESERVE || (st.order.length > LIMITS.MAX_OPS && !ownerOp(b))) st.ignored.set(b.id, "limit");
     else if (revoked.has(b.id)) {
       st.ignored.set(b.id, "revoked");
-      for (const [kid, e] of (fx && fx.get(b.id)) || []) { const t = st.members.get(kid); if (t) t.hist.push(Object.assign({}, e, { ghost: true, by: (by && by.get(b.id)) || [] })); }
+      for (const [kid, e] of fx.get(b.id) || []) { const t = st.members.get(kid); if (t) t.hist.push(Object.assign({}, e, { ghost: true, by: by.get(b.id) || [] })); }
     }
     else { const why = apply(st, b); if (why) { st.ignored.set(b.id, why); st.authBy.delete(b.id); } else st.applied.add(b.id); }
   };
