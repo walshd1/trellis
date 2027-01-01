@@ -201,7 +201,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
       const raw = s && s.baseUrl ? String(s.baseUrl).trim() : "";
       if (!raw) continue;
       try { safe.checkSaved(raw, { what: "baseUrl" }); }
-      catch (e) { throw new HttpError(400, isBlocked(e) ? "the source's baseUrl is on a private network (allow it with TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)" : e.message); }
+      catch (e) { throw new HttpError(400, isBlocked(e) && !e.unlisted ? "the source's baseUrl is on a private network (allow it with TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)" : e.message); }
     }
   }
 

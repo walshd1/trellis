@@ -48,6 +48,7 @@ const { createOidc } = require("./oidc");
 const { createConnect } = require("./connect");
 const GQ = { ...require("./int-gov-oidc"), ...require("./int-gov-notify"), ...require("./int-api") };
 const { createUntiedTokens } = require("./untied-tokens");
+const { limitOutgoing } = require("./safe-fetch");
 const { createAccessWatch } = require("./access-watch"); // who reads a library, and how much (docs/ASSUMED-BREACH.md)
 const { createHa } = require("./ha");
 const OBS = require("./obs");
@@ -297,6 +298,7 @@ function buildHosting({ config, opts, ctx }) {
 const SECTIONS = [buildCore, buildIdentity, buildLibrary, buildIntegrations, buildConnectors, buildSpaces, buildSignIn, buildAddresses, buildAdministration, buildEdge, buildHosting];
 /** Build every part of the server (see the header). */
 function buildContext(config, opts = {}, late = {}) {
+  limitOutgoing(config.outgoingHosts); // before anything can send (src/safe-fetch.js)
   const ctx = {};
   for (const build of SECTIONS) Object.assign(ctx, build({ config, opts, late, ctx }));
   return ctx;

@@ -2,8 +2,8 @@
 {{- $fn := include "trellis.fullname" . -}}
 {{- $name := include "trellis.name" . -}}
 {{- $metricsFrom := dict "namespaceSelector" (dict "matchLabels" .Values.networkPolicy.metricsNamespaceSelector) -}}
-# Ingress only (egress stays open: integrations, mail and web push reach the internet). Each policy selects one
-# component; traffic not listed is dropped.
+# Ingress, and egress with networkPolicy.egress.enabled (off: integrations, mail and web push reach anything). Each policy
+# selects one component; traffic not listed is dropped.
 {{- range $c := (ternary (list "node" "standby" "proxy" "control") (list "node" "standby") (eq .Values.mode "cluster")) }}
 {{- $standbys := or (eq $.Values.mode "ha") (and (eq $.Values.mode "cluster") $.Values.standby.enabled) }}
 {{- if or (ne $c "standby") $standbys }}
@@ -19,7 +19,37 @@ spec:
   podSelector:
     matchLabels:
       {{- include "trellis.selector" (dict "ctx" $ "component" $c) | nindent 6 }}
-  policyTypes: [Ingress]
+  policyTypes: [Ingress{{ if $.Values.networkPolicy.egress.enabled }}, Egress{{ end }}]
+  {{- with $.Values.networkPolicy.egress }}
+  {{- if .enabled }}
+  egress:
+    # names
+    - ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    # the other parts of this release
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ $name }}
+              app.kubernetes.io/instance: {{ $.Release.Name }}
+    # the internet, never the cluster, the local network or the cloud's metadata address
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16]
+        - ipBlock:
+            cidr: ::/0
+            except: [fc00::/7, fe80::/10]
+      ports:
+        {{- range .ports }}
+        - { port: {{ . }}, protocol: TCP }
+        {{- end }}
+    {{- with .extra }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- end }}
+  {{- end }}
   ingress:
     {{- if or (eq $c "proxy") (and (ne $.Values.mode "cluster") (has $c (list "node" "standby"))) }}
     # the client entry point

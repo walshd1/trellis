@@ -24,6 +24,9 @@
  * whose name does not resolve or does not answer fail alike (isUnreachable(e) → one message), so neither saving nor
  * calling tells a private name from a missing one.
  *
+ * limitOutgoing(list): the operator's own list of hosts this process may contact (TRELLIS_SYNC_OUTGOING_HOSTS). It is checked
+ * in checkSaved() and vet(), so for every profile, redirect hop, calendar feed and mail server (test/ssrf.test.js SSRF-OUT).
+ *
  * createSafeFetch(opts) → { fetch(url, init) → Response-like {status, ok, statusText, url, redirected, headers, text(),
  *   json(), arrayBuffer()}, vet(url) → {address, family}, checkSyntax(url) → URL, checkSaved(url) → URL }.
  * A refused address throws BlockedError (code ERR_SSRF_BLOCKED, status 403); a host name that cannot be resolved, a
@@ -91,6 +94,20 @@ const isBlocked = e => !!e && e.code === "ERR_SSRF_BLOCKED";
 const isUnreachable = e => isBlocked(e) || e instanceof TypeError;
 /** vet() refused a host name after looking it up: it was not found, or it resolves to a private address (one error for both). */
 const isUnknownName = e => !!e && e.byLookup === true;
+
+/* ---------- the operator's list of hosts (docs/ASSUMED-BREACH.md stage 4) ---------- */
+/** @type {{hosts: Set<string>, under: string[]}|null} null: any public host */ let only = null;
+/** Let this process contact only these hosts, "host" or "*.domain" (TRELLIS_SYNC_OUTGOING_HOSTS; an empty list: any public
+ *  host). One list for the process, set when the server starts, so that no profile or route can be made without it. */
+function limitOutgoing(list) {
+  const l = (list || []).map(h => String(h).trim().toLowerCase()).filter(Boolean);
+  only = l.length ? { hosts: new Set(l.filter(h => !h.startsWith("*."))), under: l.filter(h => h.startsWith("*.")).map(h => h.slice(1)) } : null;
+}
+/** Throws BlockedError for a host that is not on the operator's list. Every outgoing connection of a library passes here. */
+function checkListed(host) {
+  const h = String(host).toLowerCase().replace(/^\[|\]$|\.$/g, "");
+  if (only && !only.hosts.has(h) && !only.under.some(d => h.endsWith(d))) throw Object.assign(new BlockedError("this server may not contact that host (TRELLIS_SYNC_OUTGOING_HOSTS)"), { unlisted: true });
+}
 const fetchFailed = (cause, message = "fetch failed") => Object.assign(new TypeError(message), { cause });
 const hostOf = u => u.hostname.replace(/^\[|\]$/g, "").toLowerCase();
 const defaultLookup = host => dns.promises.lookup(host, { all: true, verbatim: true }); // looked up at call time (tests shim it)
@@ -126,7 +143,7 @@ function createSafeFetch(opts = {}) {
   /** The check when an address is saved (see the header): syntax, and a private address literal or local name refused,
    *  without looking anything up → URL. Throws UrlError or BlockedError. */
   function checkSaved(raw, o = {}) {
-    const u = checkSyntax(raw, o); const host = hostOf(u);
+    const u = checkSyntax(raw, o); const host = hostOf(u); checkListed(host);
     if (isAllowed(u)) return u;
     if (net.isIP(host) ? ipBlocked(host) : host === "localhost" || host.endsWith(".localhost") || !host.includes(".")) throw new BlockedError(`the ${o.what || "address"} is on a private network${allowHint}`);
     return u;
@@ -156,7 +173,7 @@ function createSafeFetch(opts = {}) {
   /** Resolve the host and check every address → the address to connect to. Throws BlockedError or TypeError. */
   async function vet(raw, o = {}, deadline = Date.now() + (o.timeoutMs || opts.timeoutMs || 10000)) {
     const u = raw instanceof URL ? raw : checkSyntax(raw, o);
-    const host = hostOf(u); const allowed = allow.has(host);
+    const host = hostOf(u); const allowed = allow.has(host); checkListed(host);
     const what = o.what || "address";
     const priv = () => new BlockedError(`the ${what} is on a private network${allowHint}`);
     let addrs;
@@ -261,4 +278,4 @@ function createSafeFetch(opts = {}) {
   return { fetch: safeFetch, vet, checkSyntax, checkSaved, isAllowed };
 }
 
-module.exports = { createSafeFetch, ipBlocked, pinnedLookup, BlockedError, UrlError, isBlocked, isUnreachable, isUnknownName };
+module.exports = { createSafeFetch, limitOutgoing, checkListed, ipBlocked, pinnedLookup, BlockedError, UrlError, isBlocked, isUnreachable, isUnknownName };

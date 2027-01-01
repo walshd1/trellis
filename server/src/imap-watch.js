@@ -31,7 +31,7 @@ const dns = require("node:dns");
 const { sealerFor } = require("./sealed-secrets");
 const { atomicWrite, sha256 } = require("./store");
 const { nsLibraries } = require("./ns-jobs");
-const { isBlocked, isUnknownName } = require("./safe-fetch");
+const { isBlocked, isUnknownName, checkListed } = require("./safe-fetch");
 const { imapFetch } = require("./fetch-profiles");
 const { parseRaw, decodeWords, inertImages, cleanMailText } = require("./email-in");
 const T = require("./trellis");
@@ -215,6 +215,7 @@ function tlsWrap(opts) {
 /** Map a socket / TLS error to {code, message} for the settings card. */
 function classify(e) {
   if (e instanceof ImapError) return e;
+  if (e && e.unlisted) return new ImapError("blocked", e.message);
   if (isBlocked(e)) return new ImapError("blocked", "the mail server is on a private network (an administrator can allow it with TRELLIS_IMAP_ALLOW_PRIVATE=1)");
   const c = String((e && e.code) || "");
   if (/^(ERR_TLS|ERR_SSL|CERT_|UNABLE_TO|DEPTH_ZERO|SELF_SIGNED|HOSTNAME_MISMATCH|ERR_OSSL)/.test(c) || /certificate|SSL|TLS/i.test(String(e && e.message))) return new ImapError("tls", "the secure connection failed: " + String(e.message || c).slice(0, 160));
@@ -271,6 +272,7 @@ function createImapWatch({ store, service, config, clock = () => new Date(), log
   async function pick(host) {
     if (allowPrivate) {
       if (net.isIP(host)) return { address: host, family: net.isIP(host) };
+      checkListed(host);
       let a; try { a = await resolve(host); } catch (e) { throw new ImapError("unreachable", "the mail server's name could not be found"); }
       a = Array.isArray(a) ? a : [a]; if (!a.length) throw new ImapError("unreachable", "the mail server's name could not be found");
       return { address: a[0].address, family: a[0].family || net.isIP(a[0].address) };

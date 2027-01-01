@@ -293,6 +293,7 @@ function adminConfig(env) {
 function outgoingConfig(env) {
   return {
     // wave 10 (src/push-hooks.js): hosts webhooks / push endpoints may use even when private or plain http; VAPID keys (else generated)
+    outgoingHosts: list(env.TRELLIS_SYNC_OUTGOING_HOSTS), // the only hosts to contact for a library (empty: any public host; src/safe-fetch.js limitOutgoing)
     hookAllowHosts: list(env.TRELLIS_SYNC_HOOK_ALLOW_HOSTS),
     // task-source base URLs (Jira, GitLab, Gitea … on the LAN) that may be private; every other address must be public
     sourceAllowHosts: list(env.TRELLIS_SYNC_SOURCE_ALLOW_HOSTS),
