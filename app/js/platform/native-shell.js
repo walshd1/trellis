@@ -200,6 +200,7 @@ const W13D_NATIVE = (() => {
     if (q.isFocusedToday !== undefined) list = list.filter(t => !!VS(t, "focused") === truthy(q.isFocusedToday));
     return list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || String(a.id).localeCompare(String(b.id)));
   }
+  /** GET /tasks: one page with each task's version; 304 when the caller has this answer already. */
   function listTasks(R) {
     if (R.q.status && !STATUSES.includes(R.q.status)) badRequest("unknown status");
     const pg = pageOf(R.q, tasksFor(R));
@@ -216,6 +217,7 @@ const W13D_NATIVE = (() => {
     if (typeof body.title !== "string" || !body.title.trim()) badRequest("send title or quick-add input");
     return sendOne(R, A.create(Object.assign({ title: body.title.trim().slice(0, 500) }, extra, "status" in extra ? {} : { status: "inbox" })), 201);
   }
+  /** Add a task from quick-add text, then set the extra fields. */
   function quickAddTask(R, extra) {
     const { A, body } = R;
     if (body.input.length > 2000) badRequest("input is too long");
@@ -223,12 +225,14 @@ const W13D_NATIVE = (() => {
     return sendOne(R, Object.keys(extra).length ? A.update(t.id, extra) || t : t, 201);
   }
   const getTask = R => sendOne(R, taskOf(R, truthy(R.q.deleted)));
+  /** PATCH /tasks/{id}: change the fields sent. */
   function patchTask(R) {
     ifMatch(R, taskOf(R));
     const patch = clean(R.body, TASK_FIELDS);
     if (patch.projectId && !R.A.project(patch.projectId)) badRequest("projectId does not reference a live project");
     return sendOne(R, R.A.update(R.id, patch) || taskOf(R, true));
   }
+  /** DELETE /tasks/{id}: move the task to the Trash, when Settings allow it. */
   function deleteTask(R) {
     if (!R.cfg.allowDelete) throw new ApiError(403, "delete_not_allowed", "turn on Allow moving to Trash");
     ifMatch(R, taskOf(R)); R.A.trash(R.id);
@@ -242,11 +246,13 @@ const W13D_NATIVE = (() => {
     const task = taskOf(R, true), next = A.tasks().find(x => !before.has(x.id) && (x.relations || []).some(r => r.taskId === id)) || null;
     return R.out(200, { task, next }, { ETag: version(task) });
   }
+  /** POST /tasks/{id}/archive, when Settings allow it. */
   function archiveTask(R) {
     if (!R.cfg.allowArchive) throw new ApiError(403, "archive_not_allowed", "turn on Allow archiving");
     ifMatch(R, taskOf(R)); R.A.archive(R.id);
     return sendOne(R, taskOf(R, true));
   }
+  /** POST /tasks/{id}/restore: take the task out of the Trash. */
   function restoreTask(R) {
     const t = R.A.task(R.id) || notFound();
     if (t.deletedAt) R.A.restore(R.id);
@@ -254,6 +260,7 @@ const W13D_NATIVE = (() => {
   }
   /** Whether a repeating task already went on as a later copy (reopening it would make two). */
   const hasLiveCopy = (A, t) => (t.relations || []).some(r => r.kind === "copiedto" && A.task(r.taskId) && !A.task(r.taskId).deletedAt);
+  /** POST /tasks/{id}/reopen: make a done, archived or cancelled task open again, with the status sent (next). */
   function reopenTask(R) {
     const { A, id, body } = R, status = body.status == null ? "next" : body.status;
     if (!["next", "inbox", "waiting", "someday"].includes(status)) badRequest("status must be next, inbox, waiting or someday");
@@ -266,7 +273,9 @@ const W13D_NATIVE = (() => {
     return sendOne(R, taskOf(R));
   }
 
+  /** GET /projects, by name when a query is sent. */
   const listProjects = R => sendList(R, "projects", R.A.projects().filter(p => truthy(R.q.deleted) || !p.deletedAt).filter(p => !R.q.query || nameHas(p, R.q.query)));
+  /** POST /projects: a new project; it needs a name. */
   function addProject(R) {
     const f = clean(R.body, PROJECT_FIELDS); if (!f.name) badRequest("name is required");
     return sendOne(R, R.A.createProject(f), 201);
@@ -274,6 +283,7 @@ const W13D_NATIVE = (() => {
   /** The live project of the path, or 404. */
   const projectOf = R => { const p = R.id && R.A.project(R.id); return p && !p.deletedAt ? p : notFound(); };
   const getProject = R => sendOne(R, projectOf(R));
+  /** PATCH /projects/{id}: change the fields sent. */
   function patchProject(R) {
     const p = projectOf(R);
     ifMatch(R, p, "project_version_conflict");
@@ -300,10 +310,12 @@ const W13D_NATIVE = (() => {
   const sectionsNamed = (p, title, except) => (p.sections || []).filter(s => s && s !== except && String(s.title || s.name || "").trim().toLowerCase() === String(title).trim().toLowerCase());
   /** The title a request sends (title or name), or undefined. */
   const titleOf = body => { const v = body.title ?? body.name; return typeof v === "string" ? v.trim().slice(0, 200) : undefined; };
+  /** GET /sections: the live sections of every live project, or of one. */
   function listSections(R) {
     const projects = R.A.projects().filter(p => !p.deletedAt && (!R.q.projectId || p.id === R.q.projectId));
     return sendList(R, "sections", projects.flatMap(p => (p.sections || []).filter(s => s && !s.deletedAt).map(s => sectionOut(p, s))));
   }
+  /** POST /sections: a section of that title is given back before a new one is made. */
   function addSection(R) {
     const { A, body, out } = R, title = titleOf(body);
     const p = body.projectId && A.project(String(body.projectId)); if (!p || p.deletedAt) throw new ApiError(404, "not_found", "project not found");
@@ -316,6 +328,7 @@ const W13D_NATIVE = (() => {
     for (const p of A.projects()) { const s = (p.sections || []).find(x => x && x.id === id && !x.deletedAt); if (s) return { p, s }; }
     return notFound();
   }
+  /** PATCH /sections/{id}: another title, not one another live section of the project has. */
   function patchSection(R) {
     const title = titleOf(R.body), { p, s } = sectionOf(R);
     if (title !== undefined) {
@@ -326,12 +339,15 @@ const W13D_NATIVE = (() => {
     s.updatedAt = Date.now(); p.updatedAt = Date.now(); R.A.saveProject(p); return R.out(200, sectionOut(p, s));
   }
 
+  /** GET /people. */
   const listPeople = R => { const people = (R.A.settings().people || []).filter(p => p && (truthy(R.q.deleted) || !p.deletedAt)); return R.out(200, { people, total: people.length }); };
+  /** GET /search: the live tasks and projects that match. */
   function search({ A, q, out }) {
     const query = q.query || q.q || ""; const lim = Math.min(1000, Math.max(1, parseInt(q.limit, 10) || 50));
     const tasks = A.tasks().filter(t => !t.deletedAt && textMatch(t, query)); const projects = A.projects().filter(p => !p.deletedAt && (!query || nameHas(p, query)));
     return out(200, { query, tasks: tasks.slice(0, lim), projects: projects.slice(0, lim), taskTotal: tasks.length, projectTotal: projects.length });
   }
+  /** GET / and /health: what this server can do with the settings as they are. */
   const health = ({ cfg, out }) => out(200, { ok: true, app: "trellis", readOnly: !cfg.allowChanges, capabilities: { taskVersions: true, reopen: true, restore: true, people: true, sectionCreate: true, sectionRename: true, archive: !!cfg.allowArchive, delete: !!cfg.allowDelete } });
 
   /** The routes by their first path segment: list = /x and item = /x/{id}, by method; actions = POST /x/{id}/{action}. */

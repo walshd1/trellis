@@ -65,7 +65,7 @@
   });
   /** Refuse a rule that fails a check, with a readable message. */
   const need = (ok, message) => { if (!ok) throw new Error(message); };
-  const isIn = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
+  const isWeekday = d => Number.isInteger(d) && d >= 0 && d <= 6;
   /** A recurrence rule from RRULE text. */
   function ruleFromText(text) {
     need(typeof Recur !== "undefined" && Recur.fromRRule, "recurrence text isn't supported here");
@@ -83,15 +83,15 @@
     },
     function byDay({ byDay: days }, r) {
       if (days === undefined) return;
-      need(Array.isArray(days) && days.length && !days.some(d => !isIn(d, 0, 6)), "recurrence.byDay must list weekdays 0–6"); r.byDay = [...new Set(days)].sort();
+      need(Array.isArray(days) && days.length && days.every(isWeekday), "recurrence.byDay must list weekdays 0–6"); r.byDay = [...new Set(days)].sort();
     },
     function byMonthDay({ byMonthDay: days }, r) {
       if (days === undefined) return;
-      need(Array.isArray(days) && days.length && !days.some(d => !isIn(d, -1, 31) || d === 0), "recurrence.byMonthDay must list 1–31 or -1"); r.byMonthDay = [...new Set(days)];
+      need(Array.isArray(days) && days.length && !days.some(d => !Number.isInteger(d) || d === 0 || d < -1 || d > 31), "recurrence.byMonthDay must list 1–31 or -1"); r.byMonthDay = [...new Set(days)];
     },
     function nthWeekday({ nthWeekday: n }, r) {
       if (n === undefined) return;
-      need(n && [1, 2, 3, 4, -1].includes(n.n) && isIn(n.wd, 0, 6), "recurrence.nthWeekday must be {n: 1–4 or -1, wd: 0–6}"); r.nthWeekday = { n: n.n, wd: n.wd };
+      need(n && [1, 2, 3, 4, -1].includes(n.n) && isWeekday(n.wd), "recurrence.nthWeekday must be {n: 1–4 or -1, wd: 0–6}"); r.nthWeekday = { n: n.n, wd: n.wd };
     },
     function lastWeekday(v, r) { if (v.lastWeekdayOfMonth !== undefined) r.lastWeekdayOfMonth = !!v.lastWeekdayOfMonth; },
     function strategy(v, r, cur) {
@@ -111,7 +111,7 @@
   function endsIn(e) {
     need(e && ["never", "on", "after"].includes(e.type), "recurrence.ends must be {type: never | on | after}");
     if (e.type === "on") { need(DATE_RE.test(String(e.date || "")), "recurrence.ends.date must be YYYY-MM-DD"); return { type: "on", date: e.date }; }
-    if (e.type === "after") { need(isIn(e.count, 1, 9999), "recurrence.ends.count must be 1–9999"); return { type: "after", count: e.count }; }
+    if (e.type === "after") { need(Number.isInteger(e.count) && e.count >= 1 && e.count <= 9999, "recurrence.ends.count must be 1–9999"); return { type: "after", count: e.count }; }
     return { type: "never" };
   }
   /** Clean recurrence rule from a plug-in (object or RRULE text). Throws a readable message. */
