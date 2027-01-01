@@ -218,6 +218,13 @@ async function main() {
     });
     const tp = await tctx.newPage(); watch(tp, "tauri");
     await tp.goto(base); await waitReady(tp); await tp.waitForTimeout(400);
+    const out = await tp.evaluate(async () => { // a keychain that refuses to delete: never "signed out" while the key is still there
+      const inv = window.__TAURI__.core.invoke, told = []; const t0 = window.toast; window.toast = m => { told.push(String(m)); }; const P = TrellisPlatform;
+      window.__TAURI__.core.invoke = (c, a) => (c === "secret_delete" ? Promise.reject("the keychain is locked") : inv(c, a));
+      const kept = await P.google.signOut("gx-test"), threw = await P.secrets.del("gx-test").then(() => false, () => true);
+      window.__TAURI__.core.invoke = inv; const gone = await P.google.signOut("gx-test"); window.toast = t0; return { kept, threw, gone, told };
+    });
+    ok(out.kept === false && out.threw && /keychain is locked/.test(out.told.join()) && out.gone === true, "a secret that can't be deleted is told, not shown as signed out: " + JSON.stringify(out));
     const due = await tp.evaluate(() => { const d = new Date(Date.now() + 2 * 3600e3); d.setSeconds(0, 0); const p = n => String(n).padStart(2, "0"); const s = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; createTask({ title: "Call the dentist", status: "next", due: s }); return { s, ms: d.getTime() }; });
     await tp.waitForTimeout(2200);
     const pushed = await tp.evaluate(() => window.__calls.filter(c => c[0] === "set_reminders").pop());

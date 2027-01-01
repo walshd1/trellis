@@ -113,14 +113,15 @@ const TrellisPlatform = (() => {
       const P = capPlugin("Preferences"); if (P) return P.set({ key: "secret:" + k, value: v });
       if (W.TrellisVault) return W.TrellisVault.set("pf:" + k, v);
     },
-    async del(k) {
-      k = WS_NS + k;
-      const e = env();
-      try {
-        if (e.tauri) return await invoke("secret_delete", { key: k });
-        const SS = secureStore(); if (SS) return await SS.remove({ key: k });
-        const P = capPlugin("Preferences"); if (P) return await P.remove({ key: "secret:" + k });
-      } catch (x) {}
+    /** Delete a secret. Throws when it is still there afterwards: nobody may be told it is gone. */
+    async del(key) {
+      const k = WS_NS + key, e = env();
+      if (e.tauri) return invoke("secret_delete", { key: k }); // (one that does not exist is no error there)
+      const SS = secureStore(), P = SS ? null : capPlugin("Preferences");
+      if (SS || P) {
+        try { return await (SS ? SS.remove({ key: k }) : P.remove({ key: "secret:" + k })); }
+        catch (x) { if (await this.get(key)) throw x; return undefined; } // the phone plug-ins also refuse a key they do not hold
+      }
       try { W.localStorage.removeItem("trellis-secret:" + k); } catch (x) {} // a plain copy from before the vault
       if (W.TrellisVault) return W.TrellisVault.del("pf:" + k);
     },
@@ -776,11 +777,16 @@ const TrellisPlatform = (() => {
   /** Redraw the native section in place, keeping whether it was open. */
   function refreshSection() { const root = settingsRoot(); const cur = root && root.querySelector('[data-sec="native"]'); if (cur) { UI.open = cur.open; cur.remove(); } injectSection(); }
 
+  /** Delete secret k and what is remembered of it → false when the system's store refused; the person is told. */
+  async function forgetSecret(k) {
+    try { await secrets.del(k); } catch (e) { toastSafe(errText(e)); return false; }
+    S_SET.delete(k); return true;
+  }
   const DO = {
     "sync-now": () => runSync("manual").then(refreshSettingsUI),
     "folder-pick": () => { const pick = async () => { const pth = await invoke("sync_folder_pick"); if (pth) { folderState.path = pth; refreshSettingsUI(); runSync("manual"); } }; return folderState.path ? syncMove({ provider: "folder:" + folderState.path }, pick) : pick(); }, // Wave 13 E4: a new folder holds none of the files
     "gdrive-signin": async () => { try { await gSignIn(); toastSafe("Signed in to Google Drive"); refreshSettingsUI(); runSync("manual"); } catch (e) { toastSafe(errText(e)); } },
-    "gdrive-signout": async () => { await secrets.del("gdrive-refresh"); S_SET.delete("gdrive-refresh"); G.access = null; cfg.sync.gdrive.folderId = ""; saveCfg(); refreshSettingsUI(); },
+    "gdrive-signout": async () => { if (!await forgetSecret("gdrive-refresh")) return; G.access = null; cfg.sync.gdrive.folderId = ""; saveCfg(); refreshSettingsUI(); },
     "selfhosted-main": async () => { try { const r = await (await selfHostedClient()).failover.goMain(); toastSafe(r.ok ? HAT("goMainOk", "Back on the main server.") : HAT("goMainNo", "The main server address isn't answering as the main server yet, so Trellis stays on the backup.")); } catch (e) { toastSafe(errText(e)); } refreshSettingsUI(); }, // package n-ha
     "selfhosted-test": async () => { try { const c = await selfHostedClient(); if (c.health) await c.health(); await c.pull(); toastSafe("Connected to the sync server"); } catch (e) { toastSafe(errText(e)); } },
     "test-notify": () => nativeNotify("Trellis notifications are on", "Reminders will appear like this."),
@@ -798,14 +804,15 @@ const TrellisPlatform = (() => {
     if (k.startsWith("ai.")) applyAI();
     if (k === "notify.enabled") reschedule();
     if (k === "capture.http") await applyCaptureServer();
-    if (k === "sync.gdrive.fullDrive") { await secrets.del("gdrive-refresh"); S_SET.delete("gdrive-refresh"); G.access = null; }
+    if (k === "sync.gdrive.fullDrive") { if (await forgetSecret("gdrive-refresh")) G.access = null; }
     if (k.startsWith("sync.")) refreshSettingsUI(); else refreshSection();
   }
   /** ACT pf-secret: store a secret from a password field in the secret store (empty deletes it), clear the field and
    * drop an old plain WebDAV password from device meta. */
   async function onSecret(el) {
     const k = el.dataset.key; const v = el.value; if (v && W && W.W11X && W11X.addSecret) W11X.addSecret(v); // redacted from logs and toasts from here on (the load-time ACT wrap misses this late handler)
-    await secrets.set(k, v); if (v) S_SET.add(k); else S_SET.delete(k); el.value = "";
+    if (v) { await secrets.set(k, v); S_SET.add(k); } else if (!await forgetSecret(k)) return;
+    el.value = "";
     if (k === "webdav-pass" && meta()) { const c = Object.assign({}, meta().get("webdav", {})); if (c.password) { delete c.password; meta().set("webdav", c); } }
     if (k === "ai-key") applyAI(); refreshSettingsUI();
   }
@@ -944,7 +951,7 @@ const TrellisPlatform = (() => {
     onResume: fn => { resumeFns.push(fn); }, confirm: async msg => (env().tauri ? !!(await invoke("plugin:dialog|confirm", { message: String(msg), title: "Trellis", kind: "warning" }).catch(() => W.confirm(msg))) : W.confirm(msg)),
     openLocal: path => invoke("attachment_open_path", { path }), loadW13D,
     env, config: () => cfg, saveConfig: saveCfg, secrets, http, httpPublic, netForget, nativeFetch, selfHostedClient, checkForUpdates, reschedule, upcoming, runSync, setSyncProvider, syncConfig: syncCfg, deviceId, providers: PROVIDERS, providerById, runFiles, webdavTransport, folderBridge,
-    google: { signIn: gSignIn, token: gToken, signedIn: key => S_SET.has(key), signOut: async key => { await secrets.del(key); S_SET.delete(key); GK.delete(key); } }, // other Google services (js/calendar/google-calendar.js)
+    google: { signIn: gSignIn, token: gToken, signedIn: key => S_SET.has(key), signOut: async key => { const gone = await forgetSecret(key); if (gone) GK.delete(key); return gone; } }, // other Google services (js/calendar/google-calendar.js)
     handleDeepLink, externalCalendarEvents, refreshIcs, ai: aiAdapter, applyAI,
   });
   return pub;
