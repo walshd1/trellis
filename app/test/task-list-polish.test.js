@@ -20,12 +20,13 @@ ok("WS1U-01 G1: rows rendered without the project chip still show IDENT-n (js/co
   const src = read("js/core/ui-rows.js");
   const code = src.slice(src.indexOf("const ROW_CHIPS"), src.indexOf("/** List \"Details\" toggle"));
   const none = () => "", S = { projects: { p1: { id: "p1", name: "Site & co", identifier: "WEB<" }, p2: { id: "p2", name: "Plain" } }, tasks: {}, settings: {} };
-  const rowMeta = new Function("S", "today", "VS", "Engine", "ROW_META", "activeReminderTimes", "esc", `${code}; return rowMeta;`)(S, () => "2026-12-01", none, { isBlocked: none }, [], () => [], x => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;"));
+  const rowMeta = new Function("S", "today", "VS", "Engine", "ROW_META", "activeReminderTimes", "esc", "ic", `${code}; return rowMeta;`)(S, () => "2026-12-01", none, { isBlocked: none }, [], () => [], x => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;"), none);
   const t = { id: "t1", projectId: "p1", num: 7 };
   assert.deepStrictEqual(rowMeta(t, { noProject: true }), ['<span class="mono m-ident">WEB&lt;-7</span>']);
   assert.match(rowMeta(t).join(), /Site &amp; co <span class="mono">WEB&lt;-7<\/span><\/span>$/, "with the project chip the identifier is inside it");
   assert.deepStrictEqual(rowMeta({ ...t, num: null }, { noProject: true }), [], "no number, no chip");
   assert.deepStrictEqual(rowMeta({ ...t, projectId: "p2" }, { noProject: true }), [], "no identifier, no chip");
+  for (const [part, count] of [[{ links: [1, 2] }, 2], [{ attachments: [1] }, 1], [{ attachments: [1], links: [1] }, 2]]) assert.match(rowMeta({ id: "t2", ...part }).join(), new RegExp(`<span>${count}</span>`), "a task with only one of the two lists: " + JSON.stringify(part));
 });
 
 ok("WS1U-02 G2: the countdown reads dueCountdown, unset follows the Things look", () => {

@@ -43,7 +43,7 @@ const ROW_CHIPS = [
     return n && `<span class="${d === n ? "m-today" : ""}">${ic("steps")}${d}/${n}</span>`;
   },
   t => t.notes && `<span>${ic("note")}</span>`,
-  t => (t.attachments || []).length + (t.links || []).length && `<span>${ic("clip")}${t.attachments.length + t.links.length}</span>`,
+  t => { const n = (t.attachments || []).length + (t.links || []).length; return n && `<span>${ic("clip")}${n}</span>`; },
   t => (t.comments || []).length && `<span>${ic("note")}${t.comments.length}</span>`,
   t => (t.pushCount || 0) >= 3 && `<span class="m-over" title="Postponed ${+t.pushCount} times">${ic("hourglass")}${+t.pushCount}</span>`,
   t => Engine.isBlocked(t, S.tasks) && `<span class="m-over">${ic("lock")}Blocked</span>`,
